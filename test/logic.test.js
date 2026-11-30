@@ -20,6 +20,7 @@ function tab(overrides) {
       status: "complete",
       url: "https://example.com/",
       lastAccessed: NOW - 60 * MIN,
+      _protectionState: { pageScriptInjected: true },
     },
     overrides
   );
@@ -388,6 +389,36 @@ test("pickCandidates honours maxLoadedTabs and minLoadedTabs", () => {
     L.pickCandidates(tabs, floored, NOW).map((t) => t.id),
     [1]
   );
+});
+
+test("missing protection state fails closed when page-script protections are enabled", () => {
+  const s = L.normalizeSettings({ idleMinutes: 30, minLoadedTabs: 0 });
+  const tabs = [
+    tab({
+      id: 1,
+      lastAccessed: NOW - 120 * MIN,
+      _protectionState: undefined,
+    }),
+  ];
+  assert.deepEqual(L.pickCandidates(tabs, s, NOW).map((t) => t.id), []);
+});
+
+test("missing protection state is discardable when page-script protections are disabled", () => {
+  const s = L.normalizeSettings({
+    idleMinutes: 30,
+    minLoadedTabs: 0,
+    protectScreenShare: false,
+    protectNotifications: false,
+    protectDevices: false,
+  });
+  const tabs = [
+    tab({
+      id: 1,
+      lastAccessed: NOW - 120 * MIN,
+      _protectionState: undefined,
+    }),
+  ];
+  assert.deepEqual(L.pickCandidates(tabs, s, NOW).map((t) => t.id), [1]);
 });
 
 test("force ignores the idle threshold but keeps protections", () => {

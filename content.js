@@ -34,13 +34,14 @@
     "range",
   ]);
   let lastSent = "";
-  const nonce =
-    Math.random().toString(36).slice(2) + Date.now().toString(36);
+  const nonce = Array.from(crypto.getRandomValues(new Uint8Array(16)))
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
 
   function mediaPlaying() {
     const media = document.querySelectorAll("video, audio");
     for (const el of media) {
-      if (!el.paused && !el.ended && el.readyState > 0) return true;
+      if (!el.paused && !el.ended && !el.muted && el.readyState > 0) return true;
     }
     return false;
   }
@@ -172,6 +173,7 @@
   document.addEventListener("pause", () => send(), true);
   document.addEventListener("ended", () => send(), true);
   document.addEventListener("emptied", () => send(), true);
+  document.addEventListener("volumechange", () => send(), true);
   document.addEventListener("visibilitychange", () => send(true));
   window.addEventListener("pagehide", () => {
     try {
@@ -187,7 +189,13 @@
     const data = event.data;
     if (!data || data.type !== "zen-tab-suspender:page-state") return;
     if (data.nonce !== nonce) return;
-    Object.assign(pageState, data.state || {});
+    const state = data.state || {};
+    Object.assign(pageState, state);
+    if (state.patches) {
+      pageState.pageScriptInjected = Object.keys(state.patches).every(
+        (key) => state.patches[key]
+      );
+    }
     send();
   });
 
@@ -210,7 +218,6 @@
         URL.revokeObjectURL(url);
         script.removeAttribute("data-nonce");
         script.remove();
-        pageState.pageScriptInjected = true;
         send(true);
       };
       script.onerror = () => {
@@ -219,7 +226,8 @@
       };
       parent.appendChild(script);
     } catch {
-      /* CSP or missing document element */
+      pageState.pageScriptInjected = false;
+      send(true);
     }
   }
 

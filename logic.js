@@ -277,23 +277,25 @@
     if (settings.protectLoading && tab.status === "loading") return "loading";
     if (settings.protectAudible && tab.audible) return "audible";
 
-    const state = tab._protectionState || {};
-    if (settings.protectMedia && state.media) return "media";
-    if (settings.protectScreenShare && state.screenShare) return "screenShare";
-    if (settings.protectDirtyForms && state.dirtyForm) return "dirtyForm";
-    if (settings.protectNotifications && state.notifications) {
-      return "notifications";
-    }
-    if (settings.protectDevices && (state.usb || state.bluetooth)) {
-      return "devices";
-    }
-    if (
-      state.pageScriptInjected === false &&
-      (settings.protectScreenShare ||
-        settings.protectNotifications ||
-        settings.protectDevices)
-    ) {
-      return "pageScriptMissing";
+    const state = tab._protectionState;
+    if (state) {
+      if (settings.protectMedia && state.media) return "media";
+      if (settings.protectScreenShare && state.screenShare) return "screenShare";
+      if (settings.protectDirtyForms && state.dirtyForm) return "dirtyForm";
+      if (settings.protectNotifications && state.notifications) {
+        return "notifications";
+      }
+      if (settings.protectDevices && (state.usb || state.bluetooth)) {
+        return "devices";
+      }
+      if (
+        state.pageScriptInjected === false &&
+        (settings.protectScreenShare ||
+          settings.protectNotifications ||
+          settings.protectDevices)
+      ) {
+        return "pageScriptMissing";
+      }
     }
 
     if (tab.pinned && !settings.discardPinned) return "pinned";
@@ -301,6 +303,14 @@
     const url = tab.url || tab.pendingUrl || "";
     if (settings.protectInternal && isInternalUrl(url)) return "internal";
     if (isWhitelisted(url, settings.whitelist)) return "whitelisted";
+    if (
+      !state &&
+      (settings.protectScreenShare ||
+        settings.protectNotifications ||
+        settings.protectDevices)
+    ) {
+      return "pageScriptMissing";
+    }
     const last = Number(tab.lastAccessed);
     if (Number.isFinite(last) && now - last < settings.idleMinutes * 60000) {
       return "recent";

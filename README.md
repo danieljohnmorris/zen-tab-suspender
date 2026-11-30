@@ -143,7 +143,11 @@ No network requests, telemetry, or data collection.
   extension it came from.
 - If the page-context script cannot be injected (for example, a strict CSP),
   the tab is treated as protected and is not discarded while screen-share,
-  notification, or device protections are enabled.
+  notification, or device protections are enabled. The page script reports
+  which API patches succeeded; a failed patch keeps the tab protected.
+- A tab with no protection state at all (the content script never ran) is also
+  treated as protected while screen-share, notification, or device protections
+  are enabled. Failed content-script injections are retried on the next run.
 
 ## Native alternative (no extension)
 

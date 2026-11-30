@@ -361,7 +361,7 @@ test("content script injects the page script via a blob URL", async () => {
 });
 
 test("content script reports page script injection state", async () => {
-  const { appended, messages } = loadContent();
+  const { appended, messages, listeners, window } = loadContent();
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(lastState(messages).pageScriptInjected, false);
   appended[0].onload();
@@ -413,6 +413,16 @@ test("content script reports media state on play and pause", () => {
   media.paused = true;
   fire(listeners, "pause", media);
   assert.equal(lastState(messages).media, false);
+});
+
+test("content script ignores muted media", () => {
+  const media = { paused: false, ended: false, muted: true, readyState: 4 };
+  const { listeners, messages } = loadContent({ media: [media] });
+  assert.equal(lastState(messages).media, false);
+
+  media.muted = false;
+  fire(listeners, "volumechange", media);
+  assert.equal(lastState(messages).media, true);
 });
 
 test("content script deduplicates identical state messages", () => {

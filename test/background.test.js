@@ -11,13 +11,14 @@ const NOW = Date.now();
 const MIN = 60_000;
 
 function makeTabs() {
+  const state = () => ({ pageScriptInjected: true });
   return [
-    { id: 1, active: true, lastAccessed: NOW, url: "https://a.test/" },
-    { id: 2, pinned: true, lastAccessed: NOW - 120 * MIN, url: "https://b.test/" },
-    { id: 3, audible: true, lastAccessed: NOW - 120 * MIN, url: "https://c.test/" },
-    { id: 4, lastAccessed: NOW - 120 * MIN, url: "https://d.test/" },
-    { id: 5, lastAccessed: NOW - 60 * MIN, url: "https://e.test/" },
-    { id: 6, lastAccessed: NOW - 5 * MIN, url: "https://f.test/" },
+    { id: 1, active: true, lastAccessed: NOW, url: "https://a.test/", _protectionState: state() },
+    { id: 2, pinned: true, lastAccessed: NOW - 120 * MIN, url: "https://b.test/", _protectionState: state() },
+    { id: 3, audible: true, lastAccessed: NOW - 120 * MIN, url: "https://c.test/", _protectionState: state() },
+    { id: 4, lastAccessed: NOW - 120 * MIN, url: "https://d.test/", _protectionState: state() },
+    { id: 5, lastAccessed: NOW - 60 * MIN, url: "https://e.test/", _protectionState: state() },
+    { id: 6, lastAccessed: NOW - 5 * MIN, url: "https://f.test/", _protectionState: state() },
   ];
 }
 
@@ -69,6 +70,55 @@ test("runOnce discards idle tabs and reports the summary", async () => {
   assert.equal(result.discarded, 2);
   assert.equal(result.summary.loaded, 4);
   assert.equal(result.summary.discarded, 2);
+});
+
+test("runOnce protects tabs with no protection state when page-script protections are enabled", async () => {
+  const tabs = [{ id: 1, lastAccessed: NOW - 120 * MIN, url: "https://a.test/" }];
+  const { api, discarded } = makeApi(tabs, {
+    idleMinutes: 30,
+    minLoadedTabs: 0,
+  });
+  const suspender = createSuspender(api);
+  await suspender.loadSettings();
+
+  await suspender.runOnce();
+
+  assert.deepEqual(discarded, []);
+});
+
+test("runOnce discards tabs with no protection state when page-script protections are disabled", async () => {
+  const tabs = [{ id: 1, lastAccessed: NOW - 120 * MIN, url: "https://a.test/" }];
+  const { api, discarded } = makeApi(tabs, {
+    idleMinutes: 30,
+    minLoadedTabs: 0,
+    protectScreenShare: false,
+    protectNotifications: false,
+    protectDevices: false,
+  });
+  const suspender = createSuspender(api);
+  await suspender.loadSettings();
+
+  await suspender.runOnce();
+
+  assert.deepEqual(discarded, [1]);
+});
+
+test("runOnce retries failed content-script injections", async () => {
+  const tabs = [{ id: 1, lastAccessed: NOW - 120 * MIN, url: "https://a.test/" }];
+  const { api } = makeApi(tabs, { idleMinutes: 30, minLoadedTabs: 0 });
+  let attempts = 0;
+  api.tabs.executeScript = async () => {
+    attempts += 1;
+    if (attempts === 1) throw new Error("restricted");
+  };
+  const suspender = createSuspender(api);
+  await suspender.loadSettings();
+
+  await suspender.injectIntoExistingTabs();
+  assert.equal(attempts, 1);
+
+  await suspender.runOnce();
+  assert.equal(attempts, 2);
 });
 
 test("runOnce does nothing when disabled", async () => {
@@ -324,6 +374,22 @@ test("injectIntoExistingTabs tolerates a query failure", async () => {
   await suspender.injectIntoExistingTabs();
 
   assert.equal(injected, false);
+});
+
+test("start handles a settings load failure", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
+  const tabs = makeTabs();
+  const { api } = makeApi(tabs, {});
+  api.storage.local.get = async () => {
+    throw new Error("storage failed");
+  };
+  const suspender = createSuspender(api);
+
+  suspender.start();
+  await new Promise((resolve) => setImmediate(resolve));
+
+  const status = await suspender.getStatus();
+  assert.equal(status.lastError, "storage failed");
 });
 
 test("onInstalled injects into existing tabs", async (t) => {

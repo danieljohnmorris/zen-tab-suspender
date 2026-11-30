@@ -20,6 +20,7 @@
     let lastDiscarded = 0;
     let lastError = null;
     const tabStates = new Map();
+    const failedInjections = new Set();
 
     function updateTabState(tabId, frameId, state) {
       if (tabId == null || !state) return;
@@ -139,8 +140,26 @@
             allFrames: true,
             matchAboutBlank: true,
           });
-        } catch {
-          /* restricted page or missing host permission */
+          failedInjections.delete(tab.id);
+        } catch (err) {
+          lastError = String((err && err.message) || err);
+          failedInjections.add(tab.id);
+        }
+      }
+    }
+
+    async function retryFailedInjections() {
+      if (!api.tabs || !api.tabs.executeScript) return;
+      for (const tabId of Array.from(failedInjections)) {
+        try {
+          await api.tabs.executeScript(tabId, {
+            file: "content.js",
+            allFrames: true,
+            matchAboutBlank: true,
+          });
+          failedInjections.delete(tabId);
+        } catch (err) {
+          lastError = String((err && err.message) || err);
         }
       }
     }
@@ -177,14 +196,14 @@
         };
       }
 
+      await retryFailedInjections();
       const tabs = await api.tabs.query({});
       const now = Date.now();
       const enriched = await Promise.all(
         tabs.map(async (tab) => {
           await reconcileFrames(tab.id);
-          return Object.assign({}, tab, {
-            _protectionState: aggregateTabState(tab.id),
-          });
+          const state = aggregateTabState(tab.id);
+          return Object.assign({}, tab, state ? { _protectionState: state } : {});
         })
       );
       const candidates = L.pickCandidates(enriched, settings, now, { force });
@@ -313,13 +332,18 @@
     }
 
     function start() {
-      loadSettings().then(async () => {
-        restartTimer();
-        await injectIntoExistingTabs();
-        setTimeout(() => {
-          runOnce().catch(() => {});
-        }, 15000);
-      });
+      loadSettings()
+        .then(async () => {
+          restartTimer();
+          await injectIntoExistingTabs();
+          setTimeout(() => {
+            runOnce().catch(() => {});
+          }, 15000);
+        })
+        .catch((err) => {
+          lastError = String((err && err.message) || err);
+          restartTimer();
+        });
 
       setupContextMenu();
 
@@ -329,23 +353,32 @@
         api.tabs.onUpdated.addListener((tabId, changeInfo) => {
           if (changeInfo && changeInfo.status === "loading") {
             clearTabState(tabId);
+            failedInjections.delete(tabId);
           }
         });
       }
       if (api.tabs.onRemoved) {
-        api.tabs.onRemoved.addListener((tabId) => clearTabState(tabId));
+        api.tabs.onRemoved.addListener((tabId) => {
+          clearTabState(tabId);
+          failedInjections.delete(tabId);
+        });
       }
       if (api.tabs.onReplaced) {
         api.tabs.onReplaced.addListener((addedTabId, removedTabId) => {
           clearTabState(removedTabId);
+          failedInjections.delete(removedTabId);
         });
       }
 
       api.runtime.onInstalled.addListener(() => {
-        loadSettings().then(async () => {
-          restartTimer();
-          await injectIntoExistingTabs();
-        });
+        loadSettings()
+          .then(async () => {
+            restartTimer();
+            await injectIntoExistingTabs();
+          })
+          .catch((err) => {
+            lastError = String((err && err.message) || err);
+          });
       });
 
       api.alarms.create("zen-tab-suspender-tick", { periodInMinutes: 1 });
