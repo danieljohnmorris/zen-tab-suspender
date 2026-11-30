@@ -23,6 +23,7 @@ function makeTabs() {
 
 function makeApi(tabs, settings) {
   const discarded = [];
+  const listeners = {};
   const api = {
     storage: {
       local: {
@@ -46,11 +47,11 @@ function makeApi(tabs, settings) {
     alarms: { create: () => {}, onAlarm: { addListener: () => {} } },
     downloads: { search: async () => [] },
     runtime: {
-      onMessage: { addListener: () => {} },
-      onInstalled: { addListener: () => {} },
+      onMessage: { addListener: (fn) => { listeners.onMessage = fn; } },
+      onInstalled: { addListener: (fn) => { listeners.onInstalled = fn; } },
     },
   };
-  return { api, discarded };
+  return { api, discarded, listeners };
 }
 
 test("runOnce discards idle tabs and reports the summary", async () => {
@@ -362,29 +363,34 @@ test("aggregateTabState requires every frame to inject the page script", () => {
   assert.equal(state.pageScriptInjected, false);
 });
 
-test("aggregateTabState drops stale frames", () => {
+test("aggregateTabState keeps state until the frame unloads", async () => {
   const tabs = makeTabs();
   const { api } = makeApi(tabs, { idleMinutes: 30 });
   const suspender = createSuspender(api);
 
   suspender.updateTabState(4, 0, { media: true });
-  assert.equal(suspender.aggregateTabState(4, Date.now()).media, true);
-  assert.equal(suspender.aggregateTabState(4, Date.now() + 61000), null);
+  assert.equal(suspender.aggregateTabState(4).media, true);
+
+  await suspender.handleMessage(
+    { type: "frameUnload" },
+    { tab: { id: 4 }, frameId: 0 }
+  );
+  assert.equal(suspender.aggregateTabState(4), null);
 });
 
-test("aggregateTabState keeps fresh frames and drops stale ones", (t) => {
-  t.mock.timers.enable({ apis: ["Date"] });
-  t.mock.timers.setTime(1000);
+test("frameUnload clears only the unloaded frame", async () => {
   const tabs = makeTabs();
   const { api } = makeApi(tabs, { idleMinutes: 30 });
   const suspender = createSuspender(api);
 
   suspender.updateTabState(4, 0, { media: true });
-  t.mock.timers.setTime(2000);
   suspender.updateTabState(4, 1, { dirtyForm: true });
-  t.mock.timers.setTime(62000);
+  await suspender.handleMessage(
+    { type: "frameUnload" },
+    { tab: { id: 4 }, frameId: 0 }
+  );
 
-  const state = suspender.aggregateTabState(4, Date.now());
+  const state = suspender.aggregateTabState(4);
   assert.equal(state.media, false);
   assert.equal(state.dirtyForm, true);
 });

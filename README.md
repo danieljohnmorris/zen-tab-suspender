@@ -129,10 +129,10 @@ No network requests, telemetry, or data collection.
   read the nonce from the injected script tag, so this is hardening against
   accidental or casual spoofing, not a security boundary. A page can still
   report false protection state.
-- Frame state expires after 60 seconds without a heartbeat. The content script
-  sends on visibility changes and `pagehide`, but browsers may throttle timers
-  in long-idle background tabs. A tab whose state expires is treated as
-  unprotected.
+- Frame state persists until the frame unloads or the tab navigates or closes.
+  The content script sends a `frameUnload` message on `pagehide`, and the
+  background clears state on navigation, removal, and replacement. This avoids
+  discarding a tab whose heartbeat was throttled in the background.
 - `page-script.js` is fetched by the content script and injected through a
   short-lived `blob:` URL, so the page does not see the extension UUID. Sites
   can still detect that a script was injected, but cannot confirm which

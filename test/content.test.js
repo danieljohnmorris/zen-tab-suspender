@@ -368,6 +368,12 @@ test("content script reports page script injection state", async () => {
   assert.equal(lastState(messages).pageScriptInjected, true);
 });
 
+test("content script clears frame state on pagehide", () => {
+  const { listeners, messages } = loadContent();
+  listeners.pagehide[0]();
+  assert.equal(messages.at(-1).type, "frameUnload");
+});
+
 test("content script forwards page state messages", () => {
   const { listeners, messages, window } = loadContent();
   const event = {

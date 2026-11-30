@@ -173,7 +173,14 @@
   document.addEventListener("ended", () => send(), true);
   document.addEventListener("emptied", () => send(), true);
   document.addEventListener("visibilitychange", () => send(true));
-  window.addEventListener("pagehide", () => send(true));
+  window.addEventListener("pagehide", () => {
+    try {
+      const result = api.runtime.sendMessage({ type: "frameUnload" });
+      if (result && typeof result.catch === "function") result.catch(() => {});
+    } catch {
+      /* background may be restarting */
+    }
+  });
 
   window.addEventListener("message", (event) => {
     if (event.source !== window) return;

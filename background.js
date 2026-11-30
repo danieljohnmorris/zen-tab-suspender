@@ -3,7 +3,6 @@
   "use strict";
 
   const L = root.TabSuspenderLogic;
-  const STATE_TTL_MS = 60000;
   const STATE_KEYS = [
     "media",
     "screenShare",
@@ -41,17 +40,11 @@
       tabStates.delete(tabId);
     }
 
-    function aggregateTabState(tabId, now) {
+    function aggregateTabState(tabId) {
       const frames = tabStates.get(tabId);
-      if (!frames) return null;
+      if (!frames || !frames.size) return null;
       const result = { pageScriptInjected: true };
-      let any = false;
-      for (const [frameId, entry] of frames) {
-        if (now - entry.updatedAt > STATE_TTL_MS) {
-          frames.delete(frameId);
-          continue;
-        }
-        any = true;
+      for (const entry of frames.values()) {
         for (const key of STATE_KEYS) {
           if (key === "pageScriptInjected") {
             result[key] = result[key] && entry.state[key];
@@ -60,8 +53,7 @@
           }
         }
       }
-      if (!frames.size) tabStates.delete(tabId);
-      return any ? result : null;
+      return result;
     }
 
     async function loadSettings() {
@@ -255,6 +247,34 @@
       }
     }
 
+    function handleMessage(msg, sender) {
+      if (msg && msg.type === "protectionState" && sender && sender.tab) {
+        updateTabState(sender.tab.id, sender.frameId, msg.state);
+        return Promise.resolve({ ok: true });
+      }
+      switch (msg && msg.type) {
+        case "frameUnload":
+          if (sender && sender.tab && sender.tab.id != null) {
+            const frames = tabStates.get(sender.tab.id);
+            if (frames) {
+              frames.delete(sender.frameId == null ? 0 : sender.frameId);
+              if (!frames.size) tabStates.delete(sender.tab.id);
+            }
+          }
+          return Promise.resolve({ ok: true });
+        case "getStatus":
+          return getStatus();
+        case "getSettings":
+          return Promise.resolve(settings);
+        case "saveSettings":
+          return saveSettings(msg.settings);
+        case "runNow":
+          return runOnce({ force: true });
+        default:
+          return Promise.resolve(null);
+      }
+    }
+
     function start() {
       loadSettings().then(async () => {
         restartTimer();
@@ -266,24 +286,7 @@
 
       setupContextMenu();
 
-      api.runtime.onMessage.addListener((msg, sender) => {
-        if (msg && msg.type === "protectionState" && sender && sender.tab) {
-          updateTabState(sender.tab.id, sender.frameId, msg.state);
-          return Promise.resolve({ ok: true });
-        }
-        switch (msg && msg.type) {
-          case "getStatus":
-            return getStatus();
-          case "getSettings":
-            return Promise.resolve(settings);
-          case "saveSettings":
-            return saveSettings(msg.settings);
-          case "runNow":
-            return runOnce({ force: true });
-          default:
-            return Promise.resolve(null);
-        }
-      });
+      api.runtime.onMessage.addListener(handleMessage);
 
       if (api.tabs.onUpdated) {
         api.tabs.onUpdated.addListener((tabId, changeInfo) => {
@@ -327,6 +330,7 @@
       updateTabState,
       clearTabState,
       aggregateTabState,
+      handleMessage,
       get settings() {
         return settings;
       },
