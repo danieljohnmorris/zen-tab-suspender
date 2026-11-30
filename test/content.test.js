@@ -12,6 +12,7 @@ function makeElement(overrides) {
       tagName: "INPUT",
       type: "text",
       value: "",
+      defaultValue: "",
       checked: false,
       defaultChecked: false,
       isContentEditable: false,
@@ -27,6 +28,12 @@ function makeElement(overrides) {
     },
     overrides
   );
+}
+
+function makeForm(fields) {
+  return {
+    contains: (el) => fields.includes(el),
+  };
 }
 
 function loadContent() {
@@ -71,6 +78,7 @@ function loadContent() {
     String,
     Array,
     Set,
+    WeakMap,
     console,
   };
   vm.createContext(context);
@@ -98,6 +106,53 @@ test("content script clears dirty state when a field is emptied", () => {
 
   input.value = "";
   fire(listeners, "input", input);
+  assert.equal(lastState(messages).dirtyForm, false);
+});
+
+test("content script keeps dirty state when a prefilled text field is cleared", () => {
+  const { listeners, messages } = loadContent();
+  const input = makeElement({
+    value: "123 Main St",
+    defaultValue: "123 Main St",
+  });
+
+  input.value = "";
+  fire(listeners, "input", input);
+  assert.equal(lastState(messages).dirtyForm, true);
+});
+
+test("content script keeps dirty state when a prefilled textarea is cleared", () => {
+  const { listeners, messages } = loadContent();
+  const textarea = makeElement({
+    tagName: "TEXTAREA",
+    value: "draft",
+    defaultValue: "draft",
+  });
+
+  textarea.value = "";
+  fire(listeners, "input", textarea);
+  assert.equal(lastState(messages).dirtyForm, true);
+});
+
+test("content script keeps dirty state when a prefilled contenteditable is cleared", () => {
+  const { listeners, messages } = loadContent();
+  const editor = makeElement({
+    tagName: "DIV",
+    isContentEditable: true,
+    textContent: "draft",
+  });
+
+  fire(listeners, "focusin", editor);
+  editor.textContent = "";
+  fire(listeners, "input", editor);
+  assert.equal(lastState(messages).dirtyForm, true);
+});
+
+test("content script ignores hidden inputs", () => {
+  const { listeners, messages } = loadContent();
+  const hidden = makeElement({ type: "hidden", value: "token" });
+
+  fire(listeners, "input", hidden);
   assert.equal(lastState(messages).dirtyForm, false);
 });
 
@@ -139,11 +194,12 @@ test("content script clears dirty state when a select returns to default", () =>
 test("content script keeps dirty state when submit is prevented", async () => {
   const { listeners, messages } = loadContent();
   const input = makeElement({ value: "hello" });
+  const form = makeForm([input]);
 
   fire(listeners, "input", input);
   assert.equal(lastState(messages).dirtyForm, true);
 
-  const event = fire(listeners, "submit", input);
+  const event = fire(listeners, "submit", form);
   event.defaultPrevented = true;
   await new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -153,11 +209,61 @@ test("content script keeps dirty state when submit is prevented", async () => {
 test("content script clears dirty state on a normal submit", async () => {
   const { listeners, messages } = loadContent();
   const input = makeElement({ value: "hello" });
+  const form = makeForm([input]);
 
   fire(listeners, "input", input);
   assert.equal(lastState(messages).dirtyForm, true);
 
-  fire(listeners, "submit", input);
+  fire(listeners, "submit", form);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  assert.equal(lastState(messages).dirtyForm, false);
+});
+
+test("content script clears only fields in the reset form", async () => {
+  const { listeners, messages } = loadContent();
+  const draft = makeElement({ value: "draft" });
+  const search = makeElement({ value: "query" });
+  const draftForm = makeForm([draft]);
+  const searchForm = makeForm([search]);
+
+  fire(listeners, "input", draft);
+  fire(listeners, "input", search);
+  assert.equal(lastState(messages).dirtyForm, true);
+
+  fire(listeners, "reset", searchForm);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(lastState(messages).dirtyForm, true);
+
+  draft.value = "";
+  fire(listeners, "input", draft);
+  assert.equal(lastState(messages).dirtyForm, false);
+});
+
+test("content script keeps dirty state when reset is prevented", async () => {
+  const { listeners, messages } = loadContent();
+  const input = makeElement({ value: "draft" });
+  const form = makeForm([input]);
+
+  fire(listeners, "input", input);
+  assert.equal(lastState(messages).dirtyForm, true);
+
+  const event = fire(listeners, "reset", form);
+  event.defaultPrevented = true;
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  assert.equal(lastState(messages).dirtyForm, true);
+});
+
+test("content script clears dirty state on a normal reset", async () => {
+  const { listeners, messages } = loadContent();
+  const input = makeElement({ value: "draft" });
+  const form = makeForm([input]);
+
+  fire(listeners, "input", input);
+  assert.equal(lastState(messages).dirtyForm, true);
+
+  fire(listeners, "reset", form);
   await new Promise((resolve) => setTimeout(resolve, 0));
 
   assert.equal(lastState(messages).dirtyForm, false);

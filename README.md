@@ -73,7 +73,7 @@ XPI through addons.mozilla.org.
 | Never suspend audible tabs | on | Protects calls, music, video with sound |
 | Never suspend video/WebRTC | on | Protects video without audio and active calls |
 | Never suspend screen sharing | on | Best effort via `getDisplayMedia` |
-| Never suspend partially filled forms | on | Best effort via input/change events |
+| Never suspend partially filled forms | on | Best effort; compares fields with their default values |
 | Never suspend tabs with notifications | on | Best effort; page notifications only |
 | Pause while any download is active | on | Global pause; Firefox has no per-tab download link |
 | Never suspend USB/Bluetooth tabs | on | Best effort via WebUSB/Web Bluetooth |
@@ -116,7 +116,8 @@ preference; the extension does not fake a ring.
 - `tabs`, `storage`, `alarms` — tab state, settings, and the timer.
 - `downloads` — pause while a download is in progress.
 - `menus` — the **Suspend this tab** context-menu item.
-- `<all_urls>` content script — detect playing media and dirty forms.
+- `<all_urls>` content script — detect playing media and dirty forms, including
+  `about:blank`/`about:srcdoc` editor frames (`match_about_blank`).
 - `page-script.js` — page-context observation of `getUserMedia`,
   `getDisplayMedia`, `Notification`, WebUSB, and Web Bluetooth.
 
@@ -154,7 +155,17 @@ also exposes **Unload Tab** (`browser.tabs.unloadTabInContextMenu` is `true`).
 - Active downloads pause all suspension because Firefox's downloads API does
   not expose a reliable tab association.
 - Notification, USB, and Bluetooth detection is best-effort. Page CSP can block
-  the page-context script, and service-worker notifications may not be visible.
+  the page-context script. Service-worker notifications are tracked through
+  `getNotifications()` where the browser exposes them.
+- Dirty-form state is tracked per field. Submitting or resetting one form does
+  not clear protection for fields in other forms. Clearing a prefilled field
+  counts as dirty; restoring its default value clears it.
+- Forms submitted through `form.submit()` without a `submit` event may remain
+  protected until the page navigates.
+- Existing tabs are injected with the detector on startup and after an
+  install/update, so protections apply without reloading each tab.
+- URL prefix patterns are matched case-insensitively, preserving the behavior
+  of saved exclusions.
 - Chrome's inactive-tab ring, per-tab memory usage, and performance alerts are
   browser-level features and are not replicated.
 

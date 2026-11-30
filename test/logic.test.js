@@ -53,6 +53,13 @@ test("normalizeSettings maps levels and preserves legacy idleMinutes", () => {
   const custom = L.normalizeSettings({ level: "custom", idleMinutes: 45 });
   assert.equal(custom.level, "custom");
   assert.equal(custom.idleMinutes, 45);
+
+  assert.equal(L.normalizeSettings({ level: "MODERATE" }).idleMinutes, 120);
+  assert.equal(L.normalizeSettings({ level: "bogus" }).level, "custom");
+  assert.equal(
+    L.normalizeSettings({ level: "moderate", idleMinutes: 5 }).idleMinutes,
+    120
+  );
 });
 
 test("matchesPattern handles hosts, subdomains and URL prefixes", () => {
@@ -86,6 +93,15 @@ test("matchesPattern handles hosts, subdomains and URL prefixes", () => {
   assert.equal(
     L.matchesPattern("https://app.example.com/path", ".example.com/path"),
     false
+  );
+  assert.equal(
+    L.matchesPattern("https://example.com/Mail", "https://example.com/mail"),
+    true
+  );
+  assert.equal(L.matchesPattern("https://example.com/", "*.example.com"), true);
+  assert.equal(
+    L.matchesPattern("https://example.com/a+b", "example.com/a+b*"),
+    true
   );
   assert.equal(
     L.matchesPattern("https://youtube.com/watch?v=abc", "youtube.com/watch?v=*"),
@@ -175,6 +191,23 @@ test("protectionReason names runtime protections", () => {
     protectDevices: false,
   });
   assert.equal(L.protectionReason(withState({ media: true }), off, NOW), null);
+  assert.equal(
+    L.protectionReason(withState({ screenShare: true }), off, NOW),
+    null
+  );
+  assert.equal(
+    L.protectionReason(withState({ dirtyForm: true }), off, NOW),
+    null
+  );
+  assert.equal(
+    L.protectionReason(withState({ notifications: true }), off, NOW),
+    null
+  );
+  assert.equal(L.protectionReason(withState({ usb: true }), off, NOW), null);
+  assert.equal(
+    L.protectionReason(withState({ bluetooth: true }), off, NOW),
+    null
+  );
 });
 
 test("pickCandidates skips runtime-protected tabs", () => {
@@ -252,6 +285,11 @@ test("force ignores the idle threshold but keeps protections", () => {
     tab({ id: 3, audible: true, lastAccessed: NOW - 120 * MIN }),
     tab({ id: 4, lastAccessed: NOW - 120 * MIN }),
     tab({ id: 5, lastAccessed: NOW - 5 * MIN }),
+    tab({
+      id: 6,
+      lastAccessed: NOW - 120 * MIN,
+      _protectionState: { media: true },
+    }),
   ];
   assert.deepEqual(
     L.pickCandidates(tabs, s, NOW, { force: true }).map((t) => t.id),

@@ -2,6 +2,9 @@
 (function () {
   "use strict";
 
+  if (window.__zenTabSuspenderContentLoaded) return;
+  window.__zenTabSuspenderContentLoaded = true;
+
   const api = browser;
   const pageState = {
     media: false,
@@ -11,6 +14,23 @@
     bluetooth: false,
   };
   const dirtyFields = new Set();
+  const initialContent = new WeakMap();
+  const TEXT_INPUT_TYPES = new Set([
+    "text",
+    "search",
+    "email",
+    "url",
+    "tel",
+    "password",
+    "number",
+    "date",
+    "datetime-local",
+    "month",
+    "week",
+    "time",
+    "color",
+    "range",
+  ]);
   let lastSent = "";
 
   function mediaPlaying() {
@@ -33,10 +53,19 @@
         const defaultValue = defaultOption ? defaultOption.value : "";
         return el.value !== defaultValue;
       }
-      return String(el.value || "").trim() !== "";
+      if (el.tagName === "TEXTAREA") {
+        return String(el.value || "") !== String(el.defaultValue || "");
+      }
+      if (el.type === "hidden") return false;
+      if (el.type === "file") return String(el.value || "") !== "";
+      if (TEXT_INPUT_TYPES.has(el.type)) {
+        return String(el.value || "") !== String(el.defaultValue || "");
+      }
+      return false;
     }
     if (el.isContentEditable) {
-      return String(el.textContent || "").trim() !== "";
+      const initial = initialContent.has(el) ? initialContent.get(el) : "";
+      return String(el.textContent || "") !== String(initial || "");
     }
     return false;
   }
@@ -86,21 +115,28 @@
   }
 
   function clearDirty(event) {
-    if (event.type === "reset") {
-      dirtyFields.clear();
+    const form = event.target;
+    if (!form || typeof form.contains !== "function") return;
+    if (event.type !== "reset" && event.type !== "submit") return;
+    setTimeout(() => {
+      if (event.defaultPrevented) return;
+      for (const el of dirtyFields) {
+        if (form.contains(el)) dirtyFields.delete(el);
+      }
       send();
-      return;
-    }
-    if (event.type === "submit") {
-      setTimeout(() => {
-        if (!event.defaultPrevented) {
-          dirtyFields.clear();
-          send();
-        }
-      }, 0);
-    }
+    }, 0);
   }
 
+  document.addEventListener(
+    "focusin",
+    (event) => {
+      const el = event.target;
+      if (el && el.isContentEditable && !initialContent.has(el)) {
+        initialContent.set(el, el.textContent || "");
+      }
+    },
+    true
+  );
   document.addEventListener("input", markDirty, true);
   document.addEventListener("change", markDirty, true);
   document.addEventListener("submit", clearDirty, true);

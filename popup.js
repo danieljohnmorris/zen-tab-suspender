@@ -54,8 +54,6 @@ document.getElementById("run").addEventListener("click", async () => {
         "status",
         `Paused: could not check downloads${result.error ? ` (${result.error})` : ""}`
       );
-    } else if (result && result.skipped === "disabled") {
-      setText("status", "Automatic suspension is off");
     } else if (result && result.error) {
       setText(
         "status",

@@ -107,6 +107,29 @@
         : 0;
     }
 
+    async function injectIntoExistingTabs() {
+      if (!api.tabs || !api.tabs.executeScript) return;
+      let tabs;
+      try {
+        tabs = await api.tabs.query({});
+      } catch {
+        return;
+      }
+      for (const tab of tabs) {
+        if (tab.id == null || tab.discarded) continue;
+        const url = tab.url || tab.pendingUrl || "";
+        if (L.isInternalUrl(url)) continue;
+        try {
+          await api.tabs.executeScript(tab.id, {
+            file: "content.js",
+            allFrames: true,
+          });
+        } catch {
+          /* restricted page or missing host permission */
+        }
+      }
+    }
+
     async function runOnce(options) {
       const force = Boolean(options && options.force);
       if (!settings.enabled && !force) {
@@ -227,8 +250,9 @@
     }
 
     function start() {
-      loadSettings().then(() => {
+      loadSettings().then(async () => {
         restartTimer();
+        await injectIntoExistingTabs();
         setTimeout(() => {
           runOnce().catch(() => {});
         }, 15000);
@@ -272,7 +296,10 @@
       }
 
       api.runtime.onInstalled.addListener(() => {
-        loadSettings().then(restartTimer);
+        loadSettings().then(async () => {
+          restartTimer();
+          await injectIntoExistingTabs();
+        });
       });
 
       api.alarms.create("zen-tab-suspender-tick", { periodInMinutes: 1 });
@@ -286,6 +313,7 @@
     return {
       start,
       runOnce,
+      injectIntoExistingTabs,
       loadSettings,
       saveSettings,
       getStatus,

@@ -134,8 +134,10 @@
       if (parsed.protocol !== patternUrl.protocol) return false;
       if (parsed.hostname !== patternUrl.hostname) return false;
       if (parsed.port !== patternUrl.port) return false;
-      const patternPath = patternUrl.pathname + patternUrl.search;
-      const urlPath = parsed.pathname + parsed.search;
+      const patternPath = (
+        patternUrl.pathname + patternUrl.search
+      ).toLowerCase();
+      const urlPath = (parsed.pathname + parsed.search).toLowerCase();
       return urlPath.startsWith(patternPath);
     }
 
