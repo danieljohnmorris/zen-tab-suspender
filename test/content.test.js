@@ -81,8 +81,13 @@ function loadContent(options = {}) {
     window,
     setInterval: () => 0,
     setTimeout,
-    Math: { random: () => 0.5 },
-    Date: { now: () => 123 },
+    crypto: {
+      getRandomValues: (bytes) => {
+        bytes.fill(0xab);
+        return bytes;
+      },
+    },
+    Uint8Array,
     fetch: async () => ({ text: async () => "/* page script */" }),
     Blob: class {
       constructor(parts) {
@@ -357,7 +362,7 @@ test("content script injects the page script via a blob URL", async () => {
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(appended.length, 1);
   assert.equal(appended[0].src, "blob:test");
-  assert.equal(appended[0].dataset.nonce, "i3f");
+  assert.equal(appended[0].dataset.nonce, "abababababababababababababababab");
 });
 
 test("content script reports page script injection state", async () => {
@@ -365,7 +370,69 @@ test("content script reports page script injection state", async () => {
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(lastState(messages).pageScriptInjected, false);
   appended[0].onload();
+  assert.equal(lastState(messages).pageScriptInjected, false);
+  const event = {
+    type: "message",
+    source: window,
+    data: {
+      type: "zen-tab-suspender:page-state",
+      nonce: "abababababababababababababababab",
+      state: {
+        patches: {
+          media: true,
+          screenShare: true,
+          notifications: true,
+          usb: true,
+          bluetooth: true,
+        },
+      },
+    },
+  };
+  for (const fn of listeners.message || []) fn(event);
   assert.equal(lastState(messages).pageScriptInjected, true);
+});
+
+test("content script reports a missing page script patch", () => {
+  const { listeners, messages, window } = loadContent();
+  const allTrue = {
+    type: "message",
+    source: window,
+    data: {
+      type: "zen-tab-suspender:page-state",
+      nonce: "abababababababababababababababab",
+      state: {
+        patches: {
+          media: true,
+          screenShare: true,
+          notifications: true,
+          usb: true,
+          bluetooth: true,
+        },
+      },
+    },
+  };
+  for (const fn of listeners.message || []) fn(allTrue);
+  assert.equal(lastState(messages).pageScriptInjected, true);
+
+  const failed = {
+    type: "message",
+    source: window,
+    data: {
+      type: "zen-tab-suspender:page-state",
+      nonce: "abababababababababababababababab",
+      state: {
+        patches: {
+          media: true,
+          screenShare: false,
+          notifications: true,
+          usb: true,
+          bluetooth: true,
+        },
+      },
+    },
+  };
+  for (const fn of listeners.message || []) fn(failed);
+  assert.equal(lastState(messages).pageScriptInjected, false);
 });
 
 test("content script clears frame state on pagehide", () => {
@@ -381,7 +448,7 @@ test("content script forwards page state messages", () => {
     source: window,
     data: {
       type: "zen-tab-suspender:page-state",
-      nonce: "i3f",
+      nonce: "abababababababababababababababab",
       state: { media: true },
     },
   };
