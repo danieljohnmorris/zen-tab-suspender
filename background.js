@@ -268,7 +268,12 @@
     }
 
     function isPrivilegedSender(sender) {
-      return Boolean(sender && !sender.tab);
+      if (!sender) return false;
+      const base =
+        api.runtime && typeof api.runtime.getURL === "function"
+          ? api.runtime.getURL("")
+          : "moz-extension://";
+      return String(sender.url || "").startsWith(base);
     }
 
     function handleMessage(msg, sender) {

@@ -453,6 +453,23 @@ test("handleMessage serves privileged messages from extension pages", async () =
   assert.equal(settings.idleMinutes, 30);
 });
 
+test("handleMessage serves privileged messages from an options tab", async () => {
+  const tabs = makeTabs();
+  const { api } = makeApi(tabs, { idleMinutes: 30 });
+  const suspender = createSuspender(api);
+  await suspender.loadSettings();
+  const sender = {
+    tab: { id: 7 },
+    url: "moz-extension://test/options.html",
+  };
+
+  const settings = await suspender.handleMessage(
+    { type: "getSettings" },
+    sender
+  );
+  assert.equal(settings.idleMinutes, 30);
+});
+
 test("runOnce force mode still pauses for downloads", async () => {
   const tabs = makeTabs();
   const { api, discarded } = makeApi(tabs, {
