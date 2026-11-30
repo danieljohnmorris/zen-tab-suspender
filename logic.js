@@ -108,16 +108,11 @@
   }
 
   function matchesPattern(url, pattern) {
-    const p = String(pattern || "").trim().toLowerCase();
+    const rawPattern = String(pattern || "").trim();
+    const p = rawPattern.toLowerCase();
     if (!p) return false;
     const rawUrl = String(url || "");
     const lowerUrl = rawUrl.toLowerCase();
-
-    if (p.includes("://")) {
-      return p.includes("*")
-        ? globToRegExp(p).test(lowerUrl)
-        : lowerUrl.startsWith(p);
-    }
 
     let parsed;
     try {
@@ -125,6 +120,25 @@
     } catch {
       return false;
     }
+
+    if (p.includes("://")) {
+      if (p.includes("*")) {
+        return globToRegExp(p).test(lowerUrl);
+      }
+      let patternUrl;
+      try {
+        patternUrl = new URL(rawPattern);
+      } catch {
+        return false;
+      }
+      if (parsed.protocol !== patternUrl.protocol) return false;
+      if (parsed.hostname !== patternUrl.hostname) return false;
+      if (parsed.port !== patternUrl.port) return false;
+      const patternPath = patternUrl.pathname + patternUrl.search;
+      const urlPath = parsed.pathname + parsed.search;
+      return urlPath.startsWith(patternPath);
+    }
+
     const host = parsed.hostname.toLowerCase();
 
     if (p.startsWith(".") && !p.includes("/")) {
@@ -132,10 +146,11 @@
     }
 
     if (p.includes("/")) {
+      const pathPattern = p.startsWith(".") ? p.slice(1) : p;
       const target = (parsed.host + parsed.pathname + parsed.search).toLowerCase();
-      return p.includes("*")
-        ? globToRegExp(p).test(target)
-        : target.startsWith(p);
+      return pathPattern.includes("*")
+        ? globToRegExp(pathPattern).test(target)
+        : target.startsWith(pathPattern);
     }
 
     const bare = p.startsWith("*.") ? p.slice(2) : p;

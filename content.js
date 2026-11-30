@@ -10,7 +10,7 @@
     usb: false,
     bluetooth: false,
   };
-  let dirtyForm = false;
+  const dirtyFields = new Set();
   let lastSent = "";
 
   function mediaPlaying() {
@@ -21,11 +21,38 @@
     return false;
   }
 
+  function isDirtyField(el) {
+    if (el.matches("input, textarea, select")) {
+      if (el.type === "checkbox" || el.type === "radio") {
+        return el.checked !== el.defaultChecked;
+      }
+      if (el.tagName === "SELECT") {
+        const defaultOption =
+          Array.from(el.options).find((option) => option.defaultSelected) ||
+          el.options[0];
+        const defaultValue = defaultOption ? defaultOption.value : "";
+        return el.value !== defaultValue;
+      }
+      return String(el.value || "").trim() !== "";
+    }
+    if (el.isContentEditable) {
+      return String(el.textContent || "").trim() !== "";
+    }
+    return false;
+  }
+
+  function pruneDirtyFields() {
+    for (const el of dirtyFields) {
+      if (!el.isConnected) dirtyFields.delete(el);
+    }
+  }
+
   function snapshot() {
+    pruneDirtyFields();
     return {
       media: mediaPlaying() || pageState.media,
       screenShare: pageState.screenShare,
-      dirtyForm,
+      dirtyForm: dirtyFields.size > 0,
       notifications: pageState.notifications,
       usb: pageState.usb,
       bluetooth: pageState.bluetooth,
@@ -51,22 +78,26 @@
   function markDirty(event) {
     const el = event.target;
     if (!el || !el.matches) return;
-    if (el.matches("input, textarea, select")) {
-      if (el.type === "checkbox" || el.type === "radio") {
-        dirtyForm = true;
-      } else if (String(el.value || "").trim()) {
-        dirtyForm = true;
-      }
-    } else if (el.isContentEditable && String(el.textContent || "").trim()) {
-      dirtyForm = true;
+    if (el.matches("input, textarea, select") || el.isContentEditable) {
+      if (isDirtyField(el)) dirtyFields.add(el);
+      else dirtyFields.delete(el);
     }
     send();
   }
 
   function clearDirty(event) {
-    if (event.type === "submit" || event.type === "reset") {
-      dirtyForm = false;
+    if (event.type === "reset") {
+      dirtyFields.clear();
       send();
+      return;
+    }
+    if (event.type === "submit") {
+      setTimeout(() => {
+        if (!event.defaultPrevented) {
+          dirtyFields.clear();
+          send();
+        }
+      }, 0);
     }
   }
 

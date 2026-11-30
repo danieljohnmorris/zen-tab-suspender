@@ -72,6 +72,22 @@ test("matchesPattern handles hosts, subdomains and URL prefixes", () => {
   );
   assert.equal(L.matchesPattern("https://other.test/", "https://mail.google.com/"), false);
   assert.equal(
+    L.matchesPattern("https://example.com.evil.com/", "https://example.com"),
+    false
+  );
+  assert.equal(
+    L.matchesPattern("https://example.com:443/", "https://example.com"),
+    true
+  );
+  assert.equal(
+    L.matchesPattern("https://example.com/path", ".example.com/path"),
+    true
+  );
+  assert.equal(
+    L.matchesPattern("https://app.example.com/path", ".example.com/path"),
+    false
+  );
+  assert.equal(
     L.matchesPattern("https://youtube.com/watch?v=abc", "youtube.com/watch?v=*"),
     true
   );

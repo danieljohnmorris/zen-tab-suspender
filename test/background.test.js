@@ -177,3 +177,61 @@ test("runOnce ignores downloads when protection is off", async () => {
 
   assert.deepEqual(discarded, [4, 5]);
 });
+
+test("runOnce skips when the downloads check fails", async () => {
+  const tabs = makeTabs();
+  const { api, discarded } = makeApi(tabs, {
+    idleMinutes: 30,
+    minLoadedTabs: 0,
+  });
+  api.downloads = {
+    search: async () => {
+      throw new Error("downloads unavailable");
+    },
+  };
+  const suspender = createSuspender(api);
+  await suspender.loadSettings();
+
+  const result = await suspender.runOnce();
+
+  assert.equal(result.skipped, "downloads-error");
+  assert.equal(result.error, "downloads unavailable");
+  assert.deepEqual(discarded, []);
+});
+
+test("runOnce ignores paused downloads", async () => {
+  const tabs = makeTabs();
+  const { api, discarded } = makeApi(tabs, {
+    idleMinutes: 30,
+    minLoadedTabs: 0,
+  });
+  api.downloads = {
+    search: async () => [{ id: 1, state: "in_progress", paused: true }],
+  };
+  const suspender = createSuspender(api);
+  await suspender.loadSettings();
+
+  await suspender.runOnce();
+
+  assert.deepEqual(discarded, [4, 5]);
+});
+
+test("runOnce records a check while a download is active", async () => {
+  const tabs = makeTabs();
+  const { api } = makeApi(tabs, {
+    idleMinutes: 30,
+    minLoadedTabs: 0,
+  });
+  api.downloads = {
+    search: async () => [{ id: 1, state: "in_progress", paused: false }],
+  };
+  const suspender = createSuspender(api);
+  await suspender.loadSettings();
+
+  const result = await suspender.runOnce();
+  const status = await suspender.getStatus();
+
+  assert.equal(result.skipped, "downloads");
+  assert.ok(result.summary);
+  assert.ok(status.lastRun > 0);
+});

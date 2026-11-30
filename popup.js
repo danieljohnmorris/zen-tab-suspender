@@ -49,8 +49,20 @@ document.getElementById("run").addEventListener("click", async () => {
     await refresh();
     if (result && result.skipped === "downloads") {
       setText("status", "Paused: active download");
+    } else if (result && result.skipped === "downloads-error") {
+      setText(
+        "status",
+        `Paused: could not check downloads${result.error ? ` (${result.error})` : ""}`
+      );
     } else if (result && result.skipped === "disabled") {
       setText("status", "Automatic suspension is off");
+    } else if (result && result.error) {
+      setText(
+        "status",
+        result.discarded
+          ? `Suspended ${result.discarded} tab${result.discarded === 1 ? "" : "s"} · Error: ${result.error}`
+          : `Nothing suspended · Error: ${result.error}`
+      );
     } else {
       setText(
         "status",

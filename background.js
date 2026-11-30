@@ -98,13 +98,13 @@
       ) {
         return 0;
       }
-      try {
-        const items = await api.downloads.search({ state: "in_progress" });
-        return Array.isArray(items) ? items.length : 0;
-      } catch (err) {
-        lastError = String((err && err.message) || err);
-        return 0;
-      }
+      const items = await api.downloads.search({
+        state: "in_progress",
+        paused: false,
+      });
+      return Array.isArray(items)
+        ? items.filter((item) => !item.paused).length
+        : 0;
     }
 
     async function runOnce(options) {
@@ -114,13 +114,28 @@
       }
       lastError = null;
 
-      const downloads = await activeDownloads();
+      let downloads;
+      try {
+        downloads = await activeDownloads();
+      } catch (err) {
+        lastError = String((err && err.message) || err);
+        return {
+          discarded: 0,
+          candidates: 0,
+          skipped: "downloads-error",
+          error: lastError,
+        };
+      }
       if (downloads > 0) {
+        lastRun = Date.now();
+        lastDiscarded = 0;
+        const summary = await updateBadge(await api.tabs.query({}));
         return {
           discarded: 0,
           candidates: 0,
           skipped: "downloads",
           activeDownloads: downloads,
+          summary,
         };
       }
 

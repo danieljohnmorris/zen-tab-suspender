@@ -14,8 +14,18 @@
   const notifications = new Set();
   const usbDevices = new Set();
   const bluetoothDevices = new Set();
+  const patchedUsbDevices = new WeakSet();
+  const patchedBluetoothDevices = new WeakSet();
+
+  function pruneTracks(set) {
+    for (const track of set) {
+      if (track.readyState === "ended") set.delete(track);
+    }
+  }
 
   function post() {
+    pruneTracks(mediaTracks);
+    pruneTracks(screenTracks);
     state.media = mediaTracks.size > 0;
     state.screenShare = screenTracks.size > 0;
     state.notifications = notifications.size > 0;
@@ -37,6 +47,21 @@
       });
     }
     post();
+  }
+
+  function patchTrackStop() {
+    if (typeof MediaStreamTrack !== "function" || !MediaStreamTrack.prototype) {
+      return;
+    }
+    const proto = MediaStreamTrack.prototype;
+    if (typeof proto.stop !== "function") return;
+    const orig = proto.stop;
+    proto.stop = function () {
+      orig.call(this);
+      mediaTracks.delete(this);
+      screenTracks.delete(this);
+      post();
+    };
   }
 
   function patchMediaDevices() {
@@ -62,6 +87,18 @@
     }
   }
 
+  function trackNotification(n) {
+    if (!n || notifications.has(n)) return;
+    notifications.add(n);
+    if (typeof n.addEventListener === "function") {
+      n.addEventListener("close", () => {
+        notifications.delete(n);
+        post();
+      });
+    }
+    post();
+  }
+
   function patchNotifications() {
     if (typeof window.Notification === "function") {
       const Orig = window.Notification;
@@ -69,14 +106,7 @@
         window.Notification = new Proxy(Orig, {
           construct(target, args) {
             const n = Reflect.construct(target, args);
-            notifications.add(n);
-            if (n && typeof n.addEventListener === "function") {
-              n.addEventListener("close", () => {
-                notifications.delete(n);
-                post();
-              });
-            }
-            post();
+            trackNotification(n);
             return n;
           },
         });
@@ -94,16 +124,14 @@
       try {
         const orig = swr.prototype.showNotification;
         swr.prototype.showNotification = function (...args) {
-          return orig.apply(this, args).then((n) => {
-            if (n && typeof n.addEventListener === "function") {
-              notifications.add(n);
-              n.addEventListener("close", () => {
-                notifications.delete(n);
+          return orig.apply(this, args).then(() => {
+            if (typeof this.getNotifications !== "function") return undefined;
+            return this.getNotifications()
+              .then((list) => {
+                for (const n of list || []) trackNotification(n);
                 post();
-              });
-              post();
-            }
-            return n;
+              })
+              .catch(() => {});
           });
         };
       } catch {
@@ -115,6 +143,11 @@
   function trackUsb(device) {
     if (!device) return;
     if (device.opened) usbDevices.add(device);
+    if (patchedUsbDevices.has(device)) {
+      post();
+      return;
+    }
+    patchedUsbDevices.add(device);
     try {
       if (typeof device.open === "function") {
         const origOpen = device.open.bind(device);
@@ -162,6 +195,14 @@
           });
         };
       }
+      if (typeof usb.addEventListener === "function") {
+        usb.addEventListener("disconnect", (event) => {
+          if (event && event.device) {
+            usbDevices.delete(event.device);
+            post();
+          }
+        });
+      }
     } catch {
       /* WebUSB is not patchable */
     }
@@ -170,6 +211,11 @@
   function trackBluetooth(device) {
     if (!device || !device.gatt) return;
     if (device.gatt.connected) bluetoothDevices.add(device);
+    if (patchedBluetoothDevices.has(device)) {
+      post();
+      return;
+    }
+    patchedBluetoothDevices.add(device);
     try {
       const gatt = device.gatt;
       if (typeof gatt.connect === "function") {
@@ -189,6 +235,12 @@
           bluetoothDevices.delete(device);
           post();
         };
+      }
+      if (typeof device.addEventListener === "function") {
+        device.addEventListener("gattserverdisconnected", () => {
+          bluetoothDevices.delete(device);
+          post();
+        });
       }
     } catch {
       /* device is not patchable */
@@ -223,6 +275,11 @@
     }
   }
 
+  try {
+    patchTrackStop();
+  } catch {
+    /* MediaStreamTrack is not patchable */
+  }
   try {
     patchMediaDevices();
   } catch {

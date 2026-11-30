@@ -6,7 +6,7 @@ const statusEl = document.getElementById("status");
 const levelEl = document.getElementById("level");
 const idleEl = document.getElementById("idleMinutes");
 
-const LEVEL_MINUTES = { moderate: 120, balanced: 30, maximum: 10 };
+const LEVEL_MINUTES = TabSuspenderLogic.LEVELS;
 
 function setStatus(text, isError) {
   statusEl.textContent = text;
