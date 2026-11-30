@@ -54,7 +54,7 @@ Permanent:
 npm run build
 ```
 
-Install `dist/zen_tab_suspender-1.0.0.zip` through `about:addons` → **Install
+Install `dist/zen_tab_suspender-1.1.0.zip` through `about:addons` → **Install
 Add-on From File…**. Zen beta builds accept unsigned extensions when
 `xpinstall.signatures.required` is `false` in `about:config`; otherwise sign the
 XPI through addons.mozilla.org.
@@ -64,19 +64,63 @@ XPI through addons.mozilla.org.
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | Enable automatic suspension | on | Master switch |
-| Suspend tabs idle for | 30 min | Uses `tab.lastAccessed` |
+| Deactivation level | Balanced (30 min) | Moderate 120, Balanced 30, Maximum 10, or Custom |
+| Suspend tabs idle for | 30 min | Uses `tab.lastAccessed`; editable in Custom |
 | Check every | 60 s | Background loop interval |
 | Keep at least | 3 tabs | Never discard below this many loaded tabs |
 | Cap loaded tabs at | 0 (off) | Discard LRU tabs above this count |
 | Also suspend pinned tabs | off | Zen essentials are skipped by default |
 | Never suspend audible tabs | on | Protects calls, music, video with sound |
+| Never suspend video/WebRTC | on | Protects video without audio and active calls |
+| Never suspend screen sharing | on | Best effort via `getDisplayMedia` |
+| Never suspend partially filled forms | on | Best effort via input/change events |
+| Never suspend tabs with notifications | on | Best effort; page notifications only |
+| Pause while any download is active | on | Global pause; Firefox has no per-tab download link |
+| Never suspend USB/Bluetooth tabs | on | Best effort via WebUSB/Web Bluetooth |
 | Never suspend loading tabs | on | Avoids interrupting navigation |
 | Never suspend internal pages | on | `about:`, `chrome:`, `moz-extension:` |
-| Whitelist | empty | Hosts or URL prefixes, one per line |
+| Always keep these sites active | empty | Chrome-style host/URL patterns, one per line |
 
 The toolbar badge shows the number of loaded tabs (green ≤ 20, amber ≤ 40, red
 above). The popup has a **Suspend idle tabs now** button that ignores the idle
-threshold but keeps every protection.
+threshold but keeps every protection. The tab context menu also has **Suspend
+this tab**.
+
+## Feature parity
+
+| Feature | Chrome Memory Saver | Tab Auto Unloader | Zen Tab Suspender |
+| --- | --- | --- | --- |
+| Built-in | yes | no | no |
+| Trigger | heuristic inactivity + memory pressure | timer | timer |
+| Levels | Moderate / Balanced / Maximum | configurable delay | Moderate / Balanced / Maximum / Custom |
+| Exclusion list | yes | not documented | yes |
+| Protects pinned tabs | yes | not documented | yes (default) |
+| Protects audio/video | yes | not documented | yes |
+| Protects screen sharing | yes | not documented | best effort |
+| Protects partially filled forms | yes | not documented | best effort |
+| Protects page notifications | yes | not documented | best effort |
+| Protects active downloads | yes | not documented | global pause |
+| Protects USB/Bluetooth devices | yes | not documented | best effort |
+| Manual discard | `chrome://discards` | not documented | popup + context menu |
+| Inactive-tab ring | yes | no | no (browser-level) |
+| Per-tab memory usage | yes | no | no |
+| Performance issue alerts | yes | no | no |
+
+Chrome’s inactive-tab ring, per-tab memory display, and performance alerts are
+browser-level features that a WebExtension cannot reproduce. Zen may fade
+discarded tabs through its own `browser.tabs.fadeOutExplicitlyUnloadedTabs`
+preference; the extension does not fake a ring.
+
+## Permissions
+
+- `tabs`, `storage`, `alarms` — tab state, settings, and the timer.
+- `downloads` — pause while a download is in progress.
+- `menus` — the **Suspend this tab** context-menu item.
+- `<all_urls>` content script — detect playing media and dirty forms.
+- `page-script.js` — page-context observation of `getUserMedia`,
+  `getDisplayMedia`, `Notification`, WebUSB, and Web Bluetooth.
+
+No network requests, telemetry, or data collection.
 
 ## Native alternative (no extension)
 
@@ -99,14 +143,20 @@ also exposes **Unload Tab** (`browser.tabs.unloadTabInContextMenu` is `true`).
 
 ## Caveats
 
-- Discarding reloads the page on activation. Unsaved form state is lost;
-  whitelist sites where that matters.
+- Discarding reloads the page on activation. Dirty-form protection is
+  best-effort; whitelist sites where unsaved state matters.
 - Pinned tabs are skipped by default because Zen treats them as essentials.
 - Media tabs that are muted can be discarded; audible tabs are protected.
 - The extension cannot see Zen's internal `zenModeActive` glance state, but
   glance tabs are active and therefore protected.
 - `tabs.discard()` can reject for tabs the browser refuses to discard; failures
   are caught and reported in the popup.
+- Active downloads pause all suspension because Firefox's downloads API does
+  not expose a reliable tab association.
+- Notification, USB, and Bluetooth detection is best-effort. Page CSP can block
+  the page-context script, and service-worker notifications may not be visible.
+- Chrome's inactive-tab ring, per-tab memory usage, and performance alerts are
+  browser-level features and are not replicated.
 
 ## Development
 

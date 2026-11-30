@@ -169,6 +169,7 @@ label.row input[type="number"] {
 }
 
 input[type="number"],
+select,
 textarea {
   font: inherit;
   color: var(--fg);

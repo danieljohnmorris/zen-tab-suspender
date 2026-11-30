@@ -3,6 +3,15 @@
   "use strict";
 
   const L = root.TabSuspenderLogic;
+  const STATE_TTL_MS = 15000;
+  const STATE_KEYS = [
+    "media",
+    "screenShare",
+    "dirtyForm",
+    "notifications",
+    "usb",
+    "bluetooth",
+  ];
 
   function createSuspender(api) {
     let settings = L.normalizeSettings();
@@ -10,6 +19,45 @@
     let lastRun = 0;
     let lastDiscarded = 0;
     let lastError = null;
+    const tabStates = new Map();
+
+    function updateTabState(tabId, frameId, state) {
+      if (tabId == null || !state) return;
+      let frames = tabStates.get(tabId);
+      if (!frames) {
+        frames = new Map();
+        tabStates.set(tabId, frames);
+      }
+      const clean = {};
+      for (const key of STATE_KEYS) clean[key] = Boolean(state[key]);
+      frames.set(frameId == null ? 0 : frameId, {
+        state: clean,
+        updatedAt: Date.now(),
+      });
+    }
+
+    function clearTabState(tabId) {
+      tabStates.delete(tabId);
+    }
+
+    function aggregateTabState(tabId, now) {
+      const frames = tabStates.get(tabId);
+      if (!frames) return null;
+      const result = {};
+      let any = false;
+      for (const [frameId, entry] of frames) {
+        if (now - entry.updatedAt > STATE_TTL_MS) {
+          frames.delete(frameId);
+          continue;
+        }
+        any = true;
+        for (const key of STATE_KEYS) {
+          result[key] = result[key] || entry.state[key];
+        }
+      }
+      if (!frames.size) tabStates.delete(tabId);
+      return any ? result : null;
+    }
 
     async function loadSettings() {
       const stored = await api.storage.local.get("settings");
@@ -42,15 +90,48 @@
       return summary;
     }
 
+    async function activeDownloads() {
+      if (
+        !settings.protectDownloads ||
+        !api.downloads ||
+        !api.downloads.search
+      ) {
+        return 0;
+      }
+      try {
+        const items = await api.downloads.search({ state: "in_progress" });
+        return Array.isArray(items) ? items.length : 0;
+      } catch (err) {
+        lastError = String((err && err.message) || err);
+        return 0;
+      }
+    }
+
     async function runOnce(options) {
       const force = Boolean(options && options.force);
       if (!settings.enabled && !force) {
         return { discarded: 0, candidates: 0, skipped: "disabled" };
       }
       lastError = null;
+
+      const downloads = await activeDownloads();
+      if (downloads > 0) {
+        return {
+          discarded: 0,
+          candidates: 0,
+          skipped: "downloads",
+          activeDownloads: downloads,
+        };
+      }
+
       const tabs = await api.tabs.query({});
       const now = Date.now();
-      const candidates = L.pickCandidates(tabs, settings, now, { force });
+      const enriched = tabs.map((tab) =>
+        Object.assign({}, tab, {
+          _protectionState: aggregateTabState(tab.id, now),
+        })
+      );
+      const candidates = L.pickCandidates(enriched, settings, now, { force });
       let discarded = 0;
       for (const tab of candidates) {
         try {
@@ -91,6 +172,45 @@
       };
     }
 
+    function setupContextMenu() {
+      if (!api.menus) return;
+      const create = () => {
+        try {
+          const result = api.menus.create({
+            id: "zen-tab-suspender-suspend-tab",
+            title: "Suspend this tab",
+            contexts: ["tab"],
+          });
+          if (result && typeof result.catch === "function") {
+            result.catch((err) => {
+              lastError = String((err && err.message) || err);
+            });
+          }
+        } catch (err) {
+          lastError = String((err && err.message) || err);
+        }
+      };
+      if (api.menus.removeAll) {
+        Promise.resolve(api.menus.removeAll()).then(create).catch(create);
+      } else {
+        create();
+      }
+      if (api.menus.onClicked) {
+        api.menus.onClicked.addListener((info, tab) => {
+          if (
+            info.menuItemId !== "zen-tab-suspender-suspend-tab" ||
+            !tab ||
+            tab.id == null
+          ) {
+            return;
+          }
+          api.tabs.discard(tab.id).catch((err) => {
+            lastError = String((err && err.message) || err);
+          });
+        });
+      }
+    }
+
     function start() {
       loadSettings().then(() => {
         restartTimer();
@@ -99,7 +219,13 @@
         }, 15000);
       });
 
-      api.runtime.onMessage.addListener((msg) => {
+      setupContextMenu();
+
+      api.runtime.onMessage.addListener((msg, sender) => {
+        if (msg && msg.type === "protectionState" && sender && sender.tab) {
+          updateTabState(sender.tab.id, sender.frameId, msg.state);
+          return Promise.resolve({ ok: true });
+        }
         switch (msg && msg.type) {
           case "getStatus":
             return getStatus();
@@ -113,6 +239,22 @@
             return Promise.resolve(null);
         }
       });
+
+      if (api.tabs.onUpdated) {
+        api.tabs.onUpdated.addListener((tabId, changeInfo) => {
+          if (changeInfo && changeInfo.status === "loading") {
+            clearTabState(tabId);
+          }
+        });
+      }
+      if (api.tabs.onRemoved) {
+        api.tabs.onRemoved.addListener((tabId) => clearTabState(tabId));
+      }
+      if (api.tabs.onReplaced) {
+        api.tabs.onReplaced.addListener((addedTabId, removedTabId) => {
+          clearTabState(removedTabId);
+        });
+      }
 
       api.runtime.onInstalled.addListener(() => {
         loadSettings().then(restartTimer);
@@ -133,6 +275,9 @@
       saveSettings,
       getStatus,
       updateBadge,
+      updateTabState,
+      clearTabState,
+      aggregateTabState,
       get settings() {
         return settings;
       },

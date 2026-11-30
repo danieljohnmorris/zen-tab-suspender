@@ -44,6 +44,7 @@ function makeApi(tabs, settings) {
       setTitle: async () => {},
     },
     alarms: { create: () => {}, onAlarm: { addListener: () => {} } },
+    downloads: { search: async () => [] },
     runtime: {
       onMessage: { addListener: () => {} },
       onInstalled: { addListener: () => {} },
@@ -102,6 +103,73 @@ test("runOnce respects maxLoadedTabs", async () => {
     maxLoadedTabs: 4,
     minLoadedTabs: 0,
   });
+  const suspender = createSuspender(api);
+  await suspender.loadSettings();
+
+  await suspender.runOnce();
+
+  assert.deepEqual(discarded, [4, 5]);
+});
+
+test("runOnce skips tabs with runtime protection state", async () => {
+  const tabs = makeTabs();
+  const { api, discarded } = makeApi(tabs, {
+    idleMinutes: 30,
+    minLoadedTabs: 0,
+  });
+  const suspender = createSuspender(api);
+  await suspender.loadSettings();
+
+  suspender.updateTabState(4, 0, { media: true });
+  await suspender.runOnce();
+
+  assert.deepEqual(discarded, [5]);
+});
+
+test("aggregateTabState merges frames and clears on demand", () => {
+  const tabs = makeTabs();
+  const { api } = makeApi(tabs, { idleMinutes: 30 });
+  const suspender = createSuspender(api);
+
+  suspender.updateTabState(4, 0, { media: true });
+  suspender.updateTabState(4, 1, { dirtyForm: true });
+  const state = suspender.aggregateTabState(4, Date.now());
+  assert.equal(state.media, true);
+  assert.equal(state.dirtyForm, true);
+
+  suspender.clearTabState(4);
+  assert.equal(suspender.aggregateTabState(4, Date.now()), null);
+});
+
+test("runOnce pauses while a download is active", async () => {
+  const tabs = makeTabs();
+  const { api, discarded } = makeApi(tabs, {
+    idleMinutes: 30,
+    minLoadedTabs: 0,
+  });
+  api.downloads = {
+    search: async () => [{ id: 1, state: "in_progress" }],
+  };
+  const suspender = createSuspender(api);
+  await suspender.loadSettings();
+
+  const result = await suspender.runOnce();
+
+  assert.equal(result.skipped, "downloads");
+  assert.equal(result.activeDownloads, 1);
+  assert.deepEqual(discarded, []);
+});
+
+test("runOnce ignores downloads when protection is off", async () => {
+  const tabs = makeTabs();
+  const { api, discarded } = makeApi(tabs, {
+    idleMinutes: 30,
+    minLoadedTabs: 0,
+    protectDownloads: false,
+  });
+  api.downloads = {
+    search: async () => [{ id: 1, state: "in_progress" }],
+  };
   const suspender = createSuspender(api);
   await suspender.loadSettings();
 

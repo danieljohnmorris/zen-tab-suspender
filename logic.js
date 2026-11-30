@@ -2,13 +2,26 @@
 (function (root) {
   "use strict";
 
+  const LEVELS = Object.freeze({
+    moderate: 120,
+    balanced: 30,
+    maximum: 10,
+  });
+
   const DEFAULTS = Object.freeze({
     enabled: true,
+    level: "balanced",
     idleMinutes: 30,
     maxLoadedTabs: 0,
     minLoadedTabs: 3,
     discardPinned: false,
     protectAudible: true,
+    protectMedia: true,
+    protectScreenShare: true,
+    protectDirtyForms: true,
+    protectNotifications: true,
+    protectDownloads: true,
+    protectDevices: true,
     protectLoading: true,
     protectInternal: true,
     whitelist: [],
@@ -31,9 +44,30 @@
   }
 
   function normalizeSettings(raw) {
-    const s = Object.assign({}, DEFAULTS, raw || {});
+    const input = raw || {};
+    const s = Object.assign({}, DEFAULTS, input);
     s.enabled = Boolean(s.enabled);
-    s.idleMinutes = clampInt(s.idleMinutes, 1, 24 * 60, DEFAULTS.idleMinutes);
+
+    const hasLevel = Object.prototype.hasOwnProperty.call(input, "level");
+    const hasIdle = Object.prototype.hasOwnProperty.call(input, "idleMinutes");
+    let level;
+    if (!hasLevel) {
+      level = hasIdle ? "custom" : DEFAULTS.level;
+    } else {
+      level = String(input.level || "").toLowerCase();
+      if (
+        level !== "custom" &&
+        !Object.prototype.hasOwnProperty.call(LEVELS, level)
+      ) {
+        level = "custom";
+      }
+    }
+    s.level = level;
+    s.idleMinutes =
+      level === "custom"
+        ? clampInt(input.idleMinutes, 1, 24 * 60, DEFAULTS.idleMinutes)
+        : LEVELS[level];
+
     s.maxLoadedTabs = clampInt(s.maxLoadedTabs, 0, 10000, DEFAULTS.maxLoadedTabs);
     s.minLoadedTabs = clampInt(s.minLoadedTabs, 0, 1000, DEFAULTS.minLoadedTabs);
     s.checkIntervalSeconds = clampInt(
@@ -44,6 +78,12 @@
     );
     s.discardPinned = Boolean(s.discardPinned);
     s.protectAudible = Boolean(s.protectAudible);
+    s.protectMedia = Boolean(s.protectMedia);
+    s.protectScreenShare = Boolean(s.protectScreenShare);
+    s.protectDirtyForms = Boolean(s.protectDirtyForms);
+    s.protectNotifications = Boolean(s.protectNotifications);
+    s.protectDownloads = Boolean(s.protectDownloads);
+    s.protectDevices = Boolean(s.protectDevices);
     s.protectLoading = Boolean(s.protectLoading);
     s.protectInternal = Boolean(s.protectInternal);
     s.whitelist = Array.isArray(s.whitelist)
@@ -60,15 +100,44 @@
     }
   }
 
+  function globToRegExp(pattern) {
+    const escaped = pattern
+      .replace(/[.+?^${}()|[\]\\]/g, "\\$&")
+      .replace(/\*/g, ".*");
+    return new RegExp("^" + escaped + "$", "i");
+  }
+
   function matchesPattern(url, pattern) {
     const p = String(pattern || "").trim().toLowerCase();
     if (!p) return false;
+    const rawUrl = String(url || "");
+    const lowerUrl = rawUrl.toLowerCase();
+
     if (p.includes("://")) {
-      const prefix = p.endsWith("*") ? p.slice(0, -1) : p;
-      return String(url).toLowerCase().startsWith(prefix);
+      return p.includes("*")
+        ? globToRegExp(p).test(lowerUrl)
+        : lowerUrl.startsWith(p);
     }
-    const host = hostnameOf(url);
-    if (!host) return false;
+
+    let parsed;
+    try {
+      parsed = new URL(rawUrl);
+    } catch {
+      return false;
+    }
+    const host = parsed.hostname.toLowerCase();
+
+    if (p.startsWith(".") && !p.includes("/")) {
+      return host === p.slice(1);
+    }
+
+    if (p.includes("/")) {
+      const target = (parsed.host + parsed.pathname + parsed.search).toLowerCase();
+      return p.includes("*")
+        ? globToRegExp(p).test(target)
+        : target.startsWith(p);
+    }
+
     const bare = p.startsWith("*.") ? p.slice(2) : p;
     return host === bare || host.endsWith("." + bare);
   }
@@ -87,6 +156,18 @@
     if (tab.active) return "active";
     if (settings.protectLoading && tab.status === "loading") return "loading";
     if (settings.protectAudible && tab.audible) return "audible";
+
+    const state = tab._protectionState || {};
+    if (settings.protectMedia && state.media) return "media";
+    if (settings.protectScreenShare && state.screenShare) return "screenShare";
+    if (settings.protectDirtyForms && state.dirtyForm) return "dirtyForm";
+    if (settings.protectNotifications && state.notifications) {
+      return "notifications";
+    }
+    if (settings.protectDevices && (state.usb || state.bluetooth)) {
+      return "devices";
+    }
+
     if (tab.pinned && !settings.discardPinned) return "pinned";
     if (tab.autoDiscardable === false) return "autoDiscardable";
     const url = tab.url || tab.pendingUrl || "";
@@ -134,6 +215,7 @@
   }
 
   root.TabSuspenderLogic = {
+    LEVELS,
     DEFAULTS,
     normalizeSettings,
     hostnameOf,

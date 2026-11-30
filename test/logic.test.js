@@ -40,11 +40,28 @@ test("normalizeSettings clamps and trims", () => {
   assert.deepEqual(s.whitelist, ["example.com", "https://x.test/"]);
 });
 
+test("normalizeSettings maps levels and preserves legacy idleMinutes", () => {
+  assert.equal(L.normalizeSettings({}).level, "balanced");
+  assert.equal(L.normalizeSettings({}).idleMinutes, 30);
+  assert.equal(L.normalizeSettings({ level: "moderate" }).idleMinutes, 120);
+  assert.equal(L.normalizeSettings({ level: "maximum" }).idleMinutes, 10);
+
+  const legacy = L.normalizeSettings({ idleMinutes: 45 });
+  assert.equal(legacy.level, "custom");
+  assert.equal(legacy.idleMinutes, 45);
+
+  const custom = L.normalizeSettings({ level: "custom", idleMinutes: 45 });
+  assert.equal(custom.level, "custom");
+  assert.equal(custom.idleMinutes, 45);
+});
+
 test("matchesPattern handles hosts, subdomains and URL prefixes", () => {
   assert.equal(L.matchesPattern("https://app.example.com/x", "example.com"), true);
   assert.equal(L.matchesPattern("https://example.com/x", "example.com"), true);
   assert.equal(L.matchesPattern("https://notexample.com/x", "example.com"), false);
   assert.equal(L.matchesPattern("https://a.example.com/x", "*.example.com"), true);
+  assert.equal(L.matchesPattern("https://example.com/x", ".example.com"), true);
+  assert.equal(L.matchesPattern("https://app.example.com/x", ".example.com"), false);
   assert.equal(
     L.matchesPattern("https://mail.google.com/mail/u/0", "https://mail.google.com/"),
     true
@@ -54,6 +71,19 @@ test("matchesPattern handles hosts, subdomains and URL prefixes", () => {
     true
   );
   assert.equal(L.matchesPattern("https://other.test/", "https://mail.google.com/"), false);
+  assert.equal(
+    L.matchesPattern("https://youtube.com/watch?v=abc", "youtube.com/watch?v=*"),
+    true
+  );
+  assert.equal(
+    L.matchesPattern("https://youtube.com/watch?v=abc", "youtube.com/watch?v=def"),
+    false
+  );
+  assert.equal(
+    L.matchesPattern("https://www.google.com/finance/quote", "www.google.com/finance"),
+    true
+  );
+  assert.equal(L.matchesPattern("https://example.com/", "https://*"), true);
 });
 
 test("protectionReason names every protection", () => {
@@ -80,6 +110,75 @@ test("protectionReason names every protection", () => {
   assert.equal(
     L.protectionReason(tab({ lastAccessed: NOW - 60 * MIN }), s, NOW),
     null
+  );
+});
+
+test("protectionReason names runtime protections", () => {
+  const s = L.normalizeSettings({ idleMinutes: 30 });
+  const withState = (state) =>
+    tab({
+      lastAccessed: NOW - 60 * MIN,
+      _protectionState: Object.assign(
+        {
+          media: false,
+          screenShare: false,
+          dirtyForm: false,
+          notifications: false,
+          usb: false,
+          bluetooth: false,
+        },
+        state
+      ),
+    });
+
+  assert.equal(L.protectionReason(withState({ media: true }), s, NOW), "media");
+  assert.equal(
+    L.protectionReason(withState({ screenShare: true }), s, NOW),
+    "screenShare"
+  );
+  assert.equal(
+    L.protectionReason(withState({ dirtyForm: true }), s, NOW),
+    "dirtyForm"
+  );
+  assert.equal(
+    L.protectionReason(withState({ notifications: true }), s, NOW),
+    "notifications"
+  );
+  assert.equal(L.protectionReason(withState({ usb: true }), s, NOW), "devices");
+  assert.equal(
+    L.protectionReason(withState({ bluetooth: true }), s, NOW),
+    "devices"
+  );
+
+  const off = L.normalizeSettings({
+    idleMinutes: 30,
+    protectMedia: false,
+    protectScreenShare: false,
+    protectDirtyForms: false,
+    protectNotifications: false,
+    protectDevices: false,
+  });
+  assert.equal(L.protectionReason(withState({ media: true }), off, NOW), null);
+});
+
+test("pickCandidates skips runtime-protected tabs", () => {
+  const s = L.normalizeSettings({ idleMinutes: 30, minLoadedTabs: 0 });
+  const tabs = [
+    tab({
+      id: 1,
+      lastAccessed: NOW - 120 * MIN,
+      _protectionState: { media: true },
+    }),
+    tab({
+      id: 2,
+      lastAccessed: NOW - 120 * MIN,
+      _protectionState: { dirtyForm: true },
+    }),
+    tab({ id: 3, lastAccessed: NOW - 120 * MIN }),
+  ];
+  assert.deepEqual(
+    L.pickCandidates(tabs, s, NOW).map((t) => t.id),
+    [3]
   );
 });
 

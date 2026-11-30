@@ -24,6 +24,16 @@
           </label>
 
           <label class="row">
+            <span>Deactivation level</span>
+            <select id="level" name="level">
+              <option value="moderate">Moderate — 120 min</option>
+              <option value="balanced">Balanced — 30 min</option>
+              <option value="maximum">Maximum — 10 min</option>
+              <option value="custom">Custom</option>
+            </select>
+          </label>
+
+          <label class="row">
             <span>Suspend tabs idle for</span>
             <input
               type="number"
@@ -90,6 +100,52 @@
           </label>
 
           <label class="row">
+            <input type="checkbox" id="protectMedia" name="protectMedia" />
+            <span>Never suspend tabs playing video or in a WebRTC call</span>
+          </label>
+
+          <label class="row">
+            <input
+              type="checkbox"
+              id="protectScreenShare"
+              name="protectScreenShare"
+            />
+            <span>Never suspend tabs sharing their screen</span>
+          </label>
+
+          <label class="row">
+            <input
+              type="checkbox"
+              id="protectDirtyForms"
+              name="protectDirtyForms"
+            />
+            <span>Never suspend tabs with partially filled forms</span>
+          </label>
+
+          <label class="row">
+            <input
+              type="checkbox"
+              id="protectNotifications"
+              name="protectNotifications"
+            />
+            <span>Never suspend tabs with open notifications (best effort)</span>
+          </label>
+
+          <label class="row">
+            <input
+              type="checkbox"
+              id="protectDownloads"
+              name="protectDownloads"
+            />
+            <span>Pause while any download is active</span>
+          </label>
+
+          <label class="row">
+            <input type="checkbox" id="protectDevices" name="protectDevices" />
+            <span>Never suspend tabs using USB or Bluetooth devices (best effort)</span>
+          </label>
+
+          <label class="row">
             <input type="checkbox" id="protectLoading" name="protectLoading" />
             <span>Never suspend tabs that are still loading</span>
           </label>
@@ -105,11 +161,12 @@
         </fieldset>
 
         <fieldset>
-          <legend>Whitelist</legend>
+          <legend>Always keep these sites active</legend>
           <p class="muted">
-            One host or URL prefix per line. Hosts match subdomains:
-            <code>example.com</code> covers <code>app.example.com</code>.
-            Prefixes need a scheme: <code>https://mail.google.com/</code>.
+            One pattern per line. <code>example.com</code> covers the host and
+            subdomains; <code>.example.com</code> matches only the exact host.
+            URL prefixes work with or without a scheme, and <code>*</code> is a
+            wildcard: <code>youtube.com/watch?v=*</code>.
           </p>
           <textarea
             id="whitelist"
