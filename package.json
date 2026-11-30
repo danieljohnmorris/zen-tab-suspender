@@ -1,0 +1,11 @@
+{
+  "name": "zen-tab-suspender",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Time-based tab suspension for Zen Browser",
+  "scripts": {
+    "test": "node --test test/",
+    "lint": "web-ext lint --source-dir . --ignore-files 'test/**' 'package.json' 'README.md' 'dist/**'",
+    "build": "web-ext build --source-dir . --artifacts-dir dist --overwrite-dest --ignore-files 'test/**' 'package.json' 'README.md' 'dist/**'"
+  }
+}

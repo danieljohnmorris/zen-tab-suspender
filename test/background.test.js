@@ -1,0 +1,111 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+
+require("../logic.js");
+require("../background.js");
+const { createSuspender } = globalThis.TabSuspender;
+
+const NOW = Date.now();
+const MIN = 60_000;
+
+function makeTabs() {
+  return [
+    { id: 1, active: true, lastAccessed: NOW, url: "https://a.test/" },
+    { id: 2, pinned: true, lastAccessed: NOW - 120 * MIN, url: "https://b.test/" },
+    { id: 3, audible: true, lastAccessed: NOW - 120 * MIN, url: "https://c.test/" },
+    { id: 4, lastAccessed: NOW - 120 * MIN, url: "https://d.test/" },
+    { id: 5, lastAccessed: NOW - 60 * MIN, url: "https://e.test/" },
+    { id: 6, lastAccessed: NOW - 5 * MIN, url: "https://f.test/" },
+  ];
+}
+
+function makeApi(tabs, settings) {
+  const discarded = [];
+  const api = {
+    storage: {
+      local: {
+        get: async () => ({ settings }),
+        set: async () => {},
+      },
+    },
+    tabs: {
+      query: async () => tabs.map((t) => ({ ...t })),
+      discard: async (id) => {
+        discarded.push(id);
+        const target = tabs.find((t) => t.id === id);
+        if (target) target.discarded = true;
+      },
+    },
+    browserAction: {
+      setBadgeText: async () => {},
+      setBadgeBackgroundColor: async () => {},
+      setTitle: async () => {},
+    },
+    alarms: { create: () => {}, onAlarm: { addListener: () => {} } },
+    runtime: {
+      onMessage: { addListener: () => {} },
+      onInstalled: { addListener: () => {} },
+    },
+  };
+  return { api, discarded };
+}
+
+test("runOnce discards idle tabs and reports the summary", async () => {
+  const tabs = makeTabs();
+  const { api, discarded } = makeApi(tabs, {
+    idleMinutes: 30,
+    minLoadedTabs: 0,
+  });
+  const suspender = createSuspender(api);
+  await suspender.loadSettings();
+
+  const result = await suspender.runOnce();
+
+  assert.deepEqual(discarded, [4, 5]);
+  assert.equal(result.discarded, 2);
+  assert.equal(result.summary.loaded, 4);
+  assert.equal(result.summary.discarded, 2);
+});
+
+test("runOnce does nothing when disabled", async () => {
+  const tabs = makeTabs();
+  const { api, discarded } = makeApi(tabs, { enabled: false });
+  const suspender = createSuspender(api);
+  await suspender.loadSettings();
+
+  const result = await suspender.runOnce();
+
+  assert.equal(result.skipped, "disabled");
+  assert.deepEqual(discarded, []);
+});
+
+test("runOnce force mode ignores idle age but keeps protections", async () => {
+  const tabs = makeTabs();
+  const { api, discarded } = makeApi(tabs, {
+    idleMinutes: 30,
+    minLoadedTabs: 0,
+  });
+  const suspender = createSuspender(api);
+  await suspender.loadSettings();
+
+  await suspender.runOnce({ force: true });
+
+  assert.deepEqual(discarded, [4, 5, 6]);
+});
+
+test("runOnce respects maxLoadedTabs", async () => {
+  const tabs = makeTabs();
+  const { api, discarded } = makeApi(tabs, {
+    idleMinutes: 30,
+    maxLoadedTabs: 4,
+    minLoadedTabs: 0,
+  });
+  const suspender = createSuspender(api);
+  await suspender.loadSettings();
+
+  await suspender.runOnce();
+
+  assert.deepEqual(discarded, [4, 5]);
+});

@@ -1,0 +1,38 @@
+{
+  "manifest_version": 2,
+  "name": "Zen Tab Suspender",
+  "version": "1.0.0",
+  "description": "Time-based tab suspension for Zen Browser: discards idle background tabs so they stop using CPU and memory.",
+  "permissions": ["tabs", "storage", "alarms"],
+  "background": {
+    "scripts": ["logic.js", "background.js"],
+    "persistent": true
+  },
+  "browser_action": {
+    "default_title": "Zen Tab Suspender",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon.svg",
+      "32": "icons/icon.svg"
+    }
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
+  "icons": {
+    "16": "icons/icon.svg",
+    "32": "icons/icon.svg",
+    "48": "icons/icon.svg",
+    "128": "icons/icon.svg"
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "zen-tab-suspender@danieljohnmorris",
+      "strict_min_version": "142.0",
+      "data_collection_permissions": {
+        "required": ["none"]
+      }
+    }
+  }
+}

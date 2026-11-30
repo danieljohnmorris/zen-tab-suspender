@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Zen Tab Suspender — Settings</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body class="options">
+    <main>
+      <h1>Zen Tab Suspender</h1>
+      <p class="muted">
+        Discards idle background tabs with <code>tabs.discard()</code>. A
+        discarded tab stays in the tab strip and reloads when you select it.
+      </p>
+
+      <form id="settings">
+        <fieldset>
+          <legend>Behaviour</legend>
+
+          <label class="row">
+            <input type="checkbox" id="enabled" name="enabled" />
+            <span>Enable automatic suspension</span>
+          </label>
+
+          <label class="row">
+            <span>Suspend tabs idle for</span>
+            <input
+              type="number"
+              id="idleMinutes"
+              name="idleMinutes"
+              min="1"
+              max="1440"
+              step="1"
+            />
+            <span>minutes</span>
+          </label>
+
+          <label class="row">
+            <span>Check every</span>
+            <input
+              type="number"
+              id="checkIntervalSeconds"
+              name="checkIntervalSeconds"
+              min="15"
+              max="3600"
+              step="5"
+            />
+            <span>seconds</span>
+          </label>
+
+          <label class="row">
+            <span>Keep at least</span>
+            <input
+              type="number"
+              id="minLoadedTabs"
+              name="minLoadedTabs"
+              min="0"
+              max="1000"
+              step="1"
+            />
+            <span>tabs loaded</span>
+          </label>
+
+          <label class="row">
+            <span>Cap loaded tabs at</span>
+            <input
+              type="number"
+              id="maxLoadedTabs"
+              name="maxLoadedTabs"
+              min="0"
+              max="10000"
+              step="1"
+            />
+            <span>tabs (0 = no cap)</span>
+          </label>
+        </fieldset>
+
+        <fieldset>
+          <legend>Protections</legend>
+
+          <label class="row">
+            <input type="checkbox" id="discardPinned" name="discardPinned" />
+            <span>Also suspend pinned tabs (Zen essentials)</span>
+          </label>
+
+          <label class="row">
+            <input type="checkbox" id="protectAudible" name="protectAudible" />
+            <span>Never suspend tabs playing audio</span>
+          </label>
+
+          <label class="row">
+            <input type="checkbox" id="protectLoading" name="protectLoading" />
+            <span>Never suspend tabs that are still loading</span>
+          </label>
+
+          <label class="row">
+            <input
+              type="checkbox"
+              id="protectInternal"
+              name="protectInternal"
+            />
+            <span>Never suspend internal pages (about:, chrome:, extensions)</span>
+          </label>
+        </fieldset>
+
+        <fieldset>
+          <legend>Whitelist</legend>
+          <p class="muted">
+            One host or URL prefix per line. Hosts match subdomains:
+            <code>example.com</code> covers <code>app.example.com</code>.
+            Prefixes need a scheme: <code>https://mail.google.com/</code>.
+          </p>
+          <textarea
+            id="whitelist"
+            name="whitelist"
+            rows="6"
+            spellcheck="false"
+            placeholder="mail.google.com&#10;calendar.google.com&#10;https://app.example.com/"
+          ></textarea>
+        </fieldset>
+
+        <div class="actions">
+          <button type="submit" class="primary">Save settings</button>
+          <button type="button" id="reset">Reset to defaults</button>
+          <span id="status" class="muted" role="status"></span>
+        </div>
+      </form>
+    </main>
+
+    <script src="options.js"></script>
+  </body>
+</html>
