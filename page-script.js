@@ -10,11 +10,11 @@
     bluetooth: false,
   };
   const patches = {
-    media: false,
-    screenShare: false,
-    notifications: false,
-    usb: false,
-    bluetooth: false,
+    media: true,
+    screenShare: true,
+    notifications: true,
+    usb: true,
+    bluetooth: true,
   };
   const mediaTracks = new Set();
   const screenTracks = new Set();
@@ -82,24 +82,30 @@
     const md = navigator.mediaDevices;
     if (!md) return;
     if (typeof md.getUserMedia === "function") {
-      const orig = md.getUserMedia.bind(md);
-      md.getUserMedia = function (constraints) {
-        return orig(constraints).then((stream) => {
-          trackStream(stream, mediaTracks);
-          return stream;
-        });
-      };
-      patches.media = true;
+      try {
+        const orig = md.getUserMedia.bind(md);
+        md.getUserMedia = function (constraints) {
+          return orig(constraints).then((stream) => {
+            trackStream(stream, mediaTracks);
+            return stream;
+          });
+        };
+      } catch {
+        patches.media = false;
+      }
     }
     if (typeof md.getDisplayMedia === "function") {
-      const orig = md.getDisplayMedia.bind(md);
-      md.getDisplayMedia = function (constraints) {
-        return orig(constraints).then((stream) => {
-          trackStream(stream, screenTracks);
-          return stream;
-        });
-      };
-      patches.screenShare = true;
+      try {
+        const orig = md.getDisplayMedia.bind(md);
+        md.getDisplayMedia = function (constraints) {
+          return orig(constraints).then((stream) => {
+            trackStream(stream, screenTracks);
+            return stream;
+          });
+        };
+      } catch {
+        patches.screenShare = false;
+      }
     }
   }
 
@@ -126,9 +132,8 @@
             return n;
           },
         });
-        patches.notifications = true;
       } catch {
-        /* Notification is not writable */
+        patches.notifications = false;
       }
     }
 
@@ -151,9 +156,8 @@
               .catch(() => {});
           });
         };
-        patches.notifications = true;
       } catch {
-        /* showNotification is not writable */
+        patches.notifications = false;
       }
     }
   }
@@ -194,7 +198,6 @@
   function patchUsb() {
     const usb = navigator.usb;
     if (!usb) return;
-    let patched = false;
     try {
       if (typeof usb.requestDevice === "function") {
         const orig = usb.requestDevice.bind(usb);
@@ -204,7 +207,6 @@
             return device;
           });
         };
-        patched = true;
       }
       if (typeof usb.getDevices === "function") {
         const orig = usb.getDevices.bind(usb);
@@ -214,7 +216,6 @@
             return devices;
           });
         };
-        patched = true;
       }
       if (typeof usb.addEventListener === "function") {
         usb.addEventListener("disconnect", (event) => {
@@ -223,12 +224,10 @@
             post();
           }
         });
-        patched = true;
       }
     } catch {
-      /* WebUSB is not patchable */
+      patches.usb = false;
     }
-    patches.usb = patched;
   }
 
   function trackBluetooth(device) {
@@ -274,7 +273,6 @@
   function patchBluetooth() {
     const bt = navigator.bluetooth;
     if (!bt) return;
-    let patched = false;
     try {
       if (typeof bt.requestDevice === "function") {
         const orig = bt.requestDevice.bind(bt);
@@ -284,7 +282,6 @@
             return device;
           });
         };
-        patched = true;
       }
       if (typeof bt.getDevices === "function") {
         const orig = bt.getDevices.bind(bt);
@@ -294,12 +291,10 @@
             return devices;
           });
         };
-        patched = true;
       }
     } catch {
-      /* Web Bluetooth is not patchable */
+      patches.bluetooth = false;
     }
-    patches.bluetooth = patched;
   }
 
   try {

@@ -94,7 +94,10 @@ function loadPageScript(options = {}) {
     requestDevice: async () => makeBluetoothDevice(),
     getDevices: async () => options.bluetoothDevices || [],
   };
-  const navigator = { mediaDevices, usb, bluetooth };
+  const navigator = Object.assign(
+    { mediaDevices, usb, bluetooth },
+    options.navigator
+  );
   const document = {
     currentScript: { dataset: { nonce: "test" } },
   };
@@ -126,6 +129,46 @@ function loadPageScript(options = {}) {
 function lastState(messages) {
   return messages[messages.length - 1].state;
 }
+
+test("page script reports every patch as applied when the APIs exist", () => {
+  const { messages } = loadPageScript();
+  assert.deepEqual({ ...lastState(messages).patches }, {
+    media: true,
+    screenShare: true,
+    notifications: true,
+    usb: true,
+    bluetooth: true,
+  });
+});
+
+test("page script treats absent device APIs as not needed", () => {
+  const { messages } = loadPageScript({
+    navigator: { usb: undefined, bluetooth: undefined },
+  });
+  assert.deepEqual({ ...lastState(messages).patches }, {
+    media: true,
+    screenShare: true,
+    notifications: true,
+    usb: true,
+    bluetooth: true,
+  });
+});
+
+test("page script reports a failed device patch", () => {
+  const { messages } = loadPageScript({
+    navigator: {
+      usb: {
+        requestDevice: async () => makeUsbDevice(),
+        getDevices: async () => [],
+        addEventListener: () => {
+          throw new Error("not patchable");
+        },
+      },
+    },
+  });
+  assert.equal(lastState(messages).patches.usb, false);
+  assert.equal(lastState(messages).patches.bluetooth, true);
+});
 
 test("page script clears media state when a track stops", async () => {
   const { messages, navigator } = loadPageScript();
