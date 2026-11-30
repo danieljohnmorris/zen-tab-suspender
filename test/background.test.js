@@ -283,7 +283,7 @@ test("runOnce ignores a missing downloads API", async () => {
   assert.deepEqual(discarded, [4, 5]);
 });
 
-test("runOnce ignores a non-array downloads result", async () => {
+test("runOnce fails closed on a non-array downloads result", async () => {
   const tabs = makeTabs();
   const { api, discarded } = makeApi(tabs, {
     idleMinutes: 30,
@@ -293,9 +293,10 @@ test("runOnce ignores a non-array downloads result", async () => {
   const suspender = createSuspender(api);
   await suspender.loadSettings();
 
-  await suspender.runOnce();
+  const result = await suspender.runOnce();
 
-  assert.deepEqual(discarded, [4, 5]);
+  assert.deepEqual(discarded, []);
+  assert.equal(result.skipped, "downloads-error");
 });
 
 test("runOnce records a check while a download is active", async () => {
@@ -476,6 +477,57 @@ test("reconcileFrames drops frames that are no longer live", async () => {
   const state = suspender.aggregateTabState(4);
   assert.equal(state.media, true);
   assert.equal(state.dirtyForm, false);
+});
+
+test("reconcileFrames keeps state when getAllFrames returns nothing", async () => {
+  const tabs = makeTabs();
+  const { api } = makeApi(tabs, { idleMinutes: 30 });
+  api.webNavigation = { getAllFrames: async () => [] };
+  const suspender = createSuspender(api);
+
+  suspender.updateTabState(4, 0, { media: true });
+  await suspender.reconcileFrames(4);
+
+  assert.equal(suspender.aggregateTabState(4).media, true);
+});
+
+test("suspendTab discards an unprotected tab", async () => {
+  const tabs = makeTabs();
+  const { api, discarded } = makeApi(tabs, { idleMinutes: 30 });
+  const suspender = createSuspender(api);
+  await suspender.loadSettings();
+
+  const result = await suspender.suspendTab(4);
+
+  assert.deepEqual(discarded, [4]);
+  assert.equal(result.discarded, 1);
+});
+
+test("suspendTab keeps protections", async () => {
+  const tabs = makeTabs();
+  const { api, discarded } = makeApi(tabs, { idleMinutes: 30 });
+  const suspender = createSuspender(api);
+  await suspender.loadSettings();
+
+  assert.equal((await suspender.suspendTab(2)).skipped, "pinned");
+  assert.equal((await suspender.suspendTab(3)).skipped, "audible");
+  assert.equal((await suspender.suspendTab(1)).skipped, "active");
+  assert.deepEqual(discarded, []);
+});
+
+test("suspendTab pauses while a download is active", async () => {
+  const tabs = makeTabs();
+  const { api, discarded } = makeApi(tabs, { idleMinutes: 30 });
+  api.downloads = {
+    search: async () => [{ id: 1, state: "in_progress", paused: false }],
+  };
+  const suspender = createSuspender(api);
+  await suspender.loadSettings();
+
+  const result = await suspender.suspendTab(4);
+
+  assert.equal(result.skipped, "downloads");
+  assert.deepEqual(discarded, []);
 });
 
 test("handleMessage rejects privileged messages from content scripts", async () => {

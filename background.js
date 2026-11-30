@@ -31,10 +31,7 @@
       }
       const clean = {};
       for (const key of STATE_KEYS) clean[key] = Boolean(state[key]);
-      frames.set(frameId == null ? 0 : frameId, {
-        state: clean,
-        updatedAt: Date.now(),
-      });
+      frames.set(frameId == null ? 0 : frameId, clean);
     }
 
     function clearTabState(tabId) {
@@ -45,7 +42,7 @@
       if (!api.webNavigation || !api.webNavigation.getAllFrames) return;
       try {
         const frames = await api.webNavigation.getAllFrames({ tabId });
-        if (!Array.isArray(frames)) return;
+        if (!Array.isArray(frames) || !frames.length) return;
         const live = new Set(frames.map((frame) => frame.frameId));
         const stored = tabStates.get(tabId);
         if (!stored) return;
@@ -65,9 +62,9 @@
       for (const entry of frames.values()) {
         for (const key of STATE_KEYS) {
           if (key === "pageScriptInjected") {
-            result[key] = result[key] && entry.state[key];
+            result[key] = result[key] && entry[key];
           } else {
-            result[key] = result[key] || entry.state[key];
+            result[key] = result[key] || entry[key];
           }
         }
       }
@@ -117,9 +114,10 @@
         state: "in_progress",
         paused: false,
       });
-      return Array.isArray(items)
-        ? items.filter((item) => !item.paused).length
-        : 0;
+      if (!Array.isArray(items)) {
+        throw new Error("downloads.search returned a non-array");
+      }
+      return items.filter((item) => !item.paused).length;
     }
 
     async function injectIntoExistingTabs() {
@@ -162,6 +160,27 @@
           lastError = String((err && err.message) || err);
         }
       }
+    }
+
+    async function suspendTab(tabId) {
+      const downloads = await activeDownloads();
+      if (downloads > 0) {
+        return { discarded: 0, skipped: "downloads", activeDownloads: downloads };
+      }
+      const tabs = await api.tabs.query({});
+      const tab = tabs.find((candidate) => candidate.id === tabId);
+      if (!tab) return { discarded: 0, skipped: "missing" };
+      await reconcileFrames(tabId);
+      const state = aggregateTabState(tabId);
+      const enriched = Object.assign(
+        {},
+        tab,
+        state ? { _protectionState: state } : {}
+      );
+      const reason = L.protectionReason(enriched, settings, Date.now());
+      if (reason) return { discarded: 0, skipped: reason };
+      await api.tabs.discard(tabId);
+      return { discarded: 1 };
     }
 
     async function runOnce(options) {
@@ -279,7 +298,7 @@
           ) {
             return;
           }
-          api.tabs.discard(tab.id).catch((err) => {
+          suspendTab(tab.id).catch((err) => {
             lastError = String((err && err.message) || err);
           });
         });
@@ -392,6 +411,7 @@
     return {
       start,
       runOnce,
+      suspendTab,
       injectIntoExistingTabs,
       loadSettings,
       saveSettings,

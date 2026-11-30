@@ -15,6 +15,8 @@
     notifications: true,
     usb: true,
     bluetooth: true,
+    trackStop: true,
+    streamTracks: true,
   };
   const mediaTracks = new Set();
   const screenTracks = new Set();
@@ -69,13 +71,46 @@
     }
     const proto = MediaStreamTrack.prototype;
     if (typeof proto.stop !== "function") return;
-    const orig = proto.stop;
-    proto.stop = function () {
-      orig.call(this);
-      mediaTracks.delete(this);
-      screenTracks.delete(this);
-      post();
-    };
+    try {
+      const orig = proto.stop;
+      proto.stop = function stop() {
+        orig.call(this);
+        mediaTracks.delete(this);
+        screenTracks.delete(this);
+        post();
+      };
+    } catch {
+      patches.trackStop = false;
+    }
+  }
+
+  function patchStreamTracks() {
+    if (typeof MediaStream !== "function" || !MediaStream.prototype) return;
+    const proto = MediaStream.prototype;
+    try {
+      if (typeof proto.addTrack === "function") {
+        const orig = proto.addTrack;
+        proto.addTrack = function addTrack(track) {
+          const result = orig.apply(this, arguments);
+          const set = screenTracks.has(track) ? screenTracks : mediaTracks;
+          set.add(track);
+          post();
+          return result;
+        };
+      }
+      if (typeof proto.removeTrack === "function") {
+        const orig = proto.removeTrack;
+        proto.removeTrack = function removeTrack(track) {
+          const result = orig.apply(this, arguments);
+          mediaTracks.delete(track);
+          screenTracks.delete(track);
+          post();
+          return result;
+        };
+      }
+    } catch {
+      patches.streamTracks = false;
+    }
   }
 
   function patchMediaDevices() {
@@ -84,7 +119,7 @@
     if (typeof md.getUserMedia === "function") {
       try {
         const orig = md.getUserMedia.bind(md);
-        md.getUserMedia = function (constraints) {
+        md.getUserMedia = function getUserMedia(constraints) {
           return orig(constraints).then((stream) => {
             trackStream(stream, mediaTracks);
             return stream;
@@ -97,7 +132,7 @@
     if (typeof md.getDisplayMedia === "function") {
       try {
         const orig = md.getDisplayMedia.bind(md);
-        md.getDisplayMedia = function (constraints) {
+        md.getDisplayMedia = function getDisplayMedia(constraints) {
           return orig(constraints).then((stream) => {
             trackStream(stream, screenTracks);
             return stream;
@@ -300,7 +335,12 @@
   try {
     patchTrackStop();
   } catch {
-    /* MediaStreamTrack is not patchable */
+    patches.trackStop = false;
+  }
+  try {
+    patchStreamTracks();
+  } catch {
+    patches.streamTracks = false;
   }
   try {
     patchMediaDevices();

@@ -384,6 +384,8 @@ test("content script reports page script injection state", async () => {
           notifications: true,
           usb: true,
           bluetooth: true,
+          trackStop: true,
+          streamTracks: true,
         },
       },
     },
@@ -407,6 +409,8 @@ test("content script reports a missing page script patch", () => {
           notifications: true,
           usb: true,
           bluetooth: true,
+          trackStop: true,
+          streamTracks: true,
         },
       },
     },
@@ -427,6 +431,8 @@ test("content script reports a missing page script patch", () => {
           notifications: true,
           usb: true,
           bluetooth: true,
+          trackStop: true,
+          streamTracks: true,
         },
       },
     },
@@ -437,8 +443,15 @@ test("content script reports a missing page script patch", () => {
 
 test("content script clears frame state on pagehide", () => {
   const { listeners, messages } = loadContent();
-  listeners.pagehide[0]();
+  listeners.pagehide[0]({ persisted: false });
   assert.equal(messages.at(-1).type, "frameUnload");
+});
+
+test("content script keeps frame state when the page enters bfcache", () => {
+  const { listeners, messages } = loadContent();
+  const before = messages.length;
+  listeners.pagehide[0]({ persisted: true });
+  assert.equal(messages.length, before);
 });
 
 test("content script forwards page state messages", () => {

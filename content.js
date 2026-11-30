@@ -175,7 +175,8 @@
   document.addEventListener("emptied", () => send(), true);
   document.addEventListener("volumechange", () => send(), true);
   document.addEventListener("visibilitychange", () => send(true));
-  window.addEventListener("pagehide", () => {
+  window.addEventListener("pagehide", (event) => {
+    if (event && event.persisted) return;
     try {
       const result = api.runtime.sendMessage({ type: "frameUnload" });
       if (result && typeof result.catch === "function") result.catch(() => {});

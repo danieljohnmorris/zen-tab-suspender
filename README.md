@@ -84,7 +84,8 @@ XPI through addons.mozilla.org.
 The toolbar badge shows the number of loaded tabs (green ≤ 20, amber ≤ 40, red
 above). The popup has a **Suspend idle tabs now** button that ignores the idle
 threshold but keeps every protection. The tab context menu also has **Suspend
-this tab**.
+this tab**, which applies the same protections and pauses while a download is
+active.
 
 ## Feature parity
 

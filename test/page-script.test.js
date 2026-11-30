@@ -72,10 +72,16 @@ function loadPageScript(options = {}) {
   }
   class FakeStream {
     constructor(track) {
-      this.track = track;
+      this.tracks = [track];
     }
     getTracks() {
-      return [this.track];
+      return this.tracks.slice();
+    }
+    addTrack(track) {
+      this.tracks.push(track);
+    }
+    removeTrack(track) {
+      this.tracks = this.tracks.filter((item) => item !== track);
     }
   }
   const mediaDevices = {
@@ -106,6 +112,7 @@ function loadPageScript(options = {}) {
     document,
     navigator,
     MediaStreamTrack: FakeTrack,
+    MediaStream: FakeStream,
     setInterval: (fn) => {
       intervals.push(fn);
       return 0;
@@ -138,6 +145,8 @@ test("page script reports every patch as applied when the APIs exist", () => {
     notifications: true,
     usb: true,
     bluetooth: true,
+    trackStop: true,
+    streamTracks: true,
   });
 });
 
@@ -151,6 +160,8 @@ test("page script treats absent device APIs as not needed", () => {
     notifications: true,
     usb: true,
     bluetooth: true,
+    trackStop: true,
+    streamTracks: true,
   });
 });
 
@@ -168,6 +179,20 @@ test("page script reports a failed device patch", () => {
   });
   assert.equal(lastState(messages).patches.usb, false);
   assert.equal(lastState(messages).patches.bluetooth, true);
+});
+
+test("page script tracks tracks added to a stream later", async () => {
+  const { messages, navigator, FakeTrack } = loadPageScript();
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  stream.getTracks()[0].stop();
+  assert.equal(lastState(messages).media, false);
+
+  const added = new FakeTrack();
+  stream.addTrack(added);
+  assert.equal(lastState(messages).media, true);
+
+  stream.removeTrack(added);
+  assert.equal(lastState(messages).media, false);
 });
 
 test("page script clears media state when a track stops", async () => {
