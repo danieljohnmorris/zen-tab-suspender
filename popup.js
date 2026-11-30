@@ -12,6 +12,7 @@ function render(status) {
   setText("loaded", summary.loaded);
   setText("discarded", summary.discarded);
   setText("total", summary.total);
+  setText("level", settings.level);
   setText("idle", settings.idleMinutes);
   setText("interval", settings.checkIntervalSeconds);
 
@@ -46,12 +47,28 @@ document.getElementById("run").addEventListener("click", async () => {
   try {
     const result = await api.runtime.sendMessage({ type: "runNow" });
     await refresh();
-    setText(
-      "status",
-      result && result.discarded
-        ? `Suspended ${result.discarded} tab${result.discarded === 1 ? "" : "s"}`
-        : "Nothing to suspend right now"
-    );
+    if (result && result.skipped === "downloads") {
+      setText("status", "Paused: active download");
+    } else if (result && result.skipped === "downloads-error") {
+      setText(
+        "status",
+        `Paused: could not check downloads${result.error ? ` (${result.error})` : ""}`
+      );
+    } else if (result && result.error) {
+      setText(
+        "status",
+        result.discarded
+          ? `Suspended ${result.discarded} tab${result.discarded === 1 ? "" : "s"} · Error: ${result.error}`
+          : `Nothing suspended · Error: ${result.error}`
+      );
+    } else {
+      setText(
+        "status",
+        result && result.discarded
+          ? `Suspended ${result.discarded} tab${result.discarded === 1 ? "" : "s"}`
+          : "Nothing to suspend right now"
+      );
+    }
   } catch (err) {
     setText("status", `Suspend failed: ${err}`);
   } finally {
