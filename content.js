@@ -42,15 +42,29 @@
     return false;
   }
 
+  function contentSignature(el) {
+    return String(el.innerHTML || "") + "\u0000" + String(el.textContent || "");
+  }
+
   function isDirtyField(el) {
     if (el.matches("input, textarea, select")) {
       if (el.type === "checkbox" || el.type === "radio") {
         return el.checked !== el.defaultChecked;
       }
       if (el.tagName === "SELECT") {
-        return Array.from(el.options).some(
-          (option) => option.selected !== option.defaultSelected
+        if (el.multiple) {
+          return Array.from(el.options).some(
+            (option) => option.selected !== option.defaultSelected
+          );
+        }
+        const selectedIndex = Array.from(el.options).findIndex(
+          (option) => option.selected
         );
+        const defaultIndex = Array.from(el.options).findIndex(
+          (option) => option.defaultSelected
+        );
+        const effectiveDefault = defaultIndex === -1 ? 0 : defaultIndex;
+        return selectedIndex !== effectiveDefault;
       }
       if (el.tagName === "TEXTAREA") {
         return String(el.value || "") !== String(el.defaultValue || "");
@@ -64,7 +78,7 @@
     }
     if (el.isContentEditable) {
       const initial = initialContent.has(el) ? initialContent.get(el) : "";
-      return String(el.textContent || "") !== String(initial || "");
+      return contentSignature(el) !== String(initial || "");
     }
     return false;
   }
@@ -78,7 +92,7 @@
   function seedActiveElement() {
     const el = document.activeElement;
     if (el && el.isContentEditable && !initialContent.has(el)) {
-      initialContent.set(el, el.textContent || "");
+      initialContent.set(el, contentSignature(el));
     }
   }
 
@@ -138,7 +152,7 @@
     (event) => {
       const el = event.target;
       if (el && el.isContentEditable && !initialContent.has(el)) {
-        initialContent.set(el, el.textContent || "");
+        initialContent.set(el, contentSignature(el));
       }
     },
     true

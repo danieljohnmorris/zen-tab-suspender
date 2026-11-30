@@ -6,8 +6,8 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
-function makeElement(overrides) {
-  return Object.assign(
+function makeElement(overrides = {}) {
+  const el = Object.assign(
     {
       tagName: "INPUT",
       type: "text",
@@ -20,6 +20,7 @@ function makeElement(overrides) {
       form: null,
       options: [],
       textContent: "",
+      innerHTML: "",
       matches(selector) {
         return selector
           .split(",")
@@ -29,6 +30,8 @@ function makeElement(overrides) {
     },
     overrides
   );
+  if (overrides.innerHTML === undefined) el.innerHTML = el.textContent;
+  return el;
 }
 
 function makeForm(fields) {
@@ -213,6 +216,30 @@ test("content script detects multi-select changes", () => {
   assert.equal(lastState(messages).dirtyForm, true);
 });
 
+test("content script treats the implicit first option as the default", () => {
+  const { listeners, messages } = loadContent();
+  const select = makeElement({
+    tagName: "SELECT",
+    options: [
+      { value: "", defaultSelected: false, selected: true },
+      { value: "a", defaultSelected: false, selected: false },
+    ],
+  });
+
+  fire(listeners, "change", select);
+  assert.equal(lastState(messages).dirtyForm, false);
+
+  select.options[0].selected = false;
+  select.options[1].selected = true;
+  fire(listeners, "change", select);
+  assert.equal(lastState(messages).dirtyForm, true);
+
+  select.options[0].selected = true;
+  select.options[1].selected = false;
+  fire(listeners, "change", select);
+  assert.equal(lastState(messages).dirtyForm, false);
+});
+
 test("content script clears form-associated fields outside the form", async () => {
   const { listeners, messages } = loadContent();
   const input = makeElement({ value: "draft" });
@@ -236,6 +263,20 @@ test("content script seeds the focused contenteditable", () => {
   const { listeners, messages } = loadContent({ activeElement: editor });
 
   editor.textContent = "";
+  fire(listeners, "input", editor);
+  assert.equal(lastState(messages).dirtyForm, true);
+});
+
+test("content script detects formatting-only contenteditable edits", () => {
+  const editor = makeElement({
+    tagName: "DIV",
+    isContentEditable: true,
+    textContent: "draft",
+    innerHTML: "draft",
+  });
+  const { listeners, messages } = loadContent({ activeElement: editor });
+
+  editor.innerHTML = "<b>draft</b>";
   fire(listeners, "input", editor);
   assert.equal(lastState(messages).dirtyForm, true);
 });

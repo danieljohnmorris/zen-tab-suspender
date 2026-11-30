@@ -183,6 +183,39 @@ test("matchesPattern handles hosts, subdomains and URL prefixes", () => {
     L.matchesPattern("https://Example.com/x", "https://example.com/*"),
     true
   );
+  assert.equal(
+    L.matchesPattern(
+      "http://example.com:443/path",
+      "http://example.com:443/path"
+    ),
+    true
+  );
+  assert.equal(
+    L.matchesPattern("http://example.com:443/path", "http://example.com/path"),
+    false
+  );
+  assert.equal(
+    L.matchesPattern(
+      "https://example.com:443/path",
+      "*://example.com:443/path"
+    ),
+    true
+  );
+  assert.equal(
+    L.matchesPattern("https://example.com/path", "*://example.com:443/path"),
+    false
+  );
+  assert.equal(
+    L.matchesPattern(
+      "https://a.foo1.example.com/x",
+      "https://*.foo*.example.com/*"
+    ),
+    true
+  );
+  assert.equal(
+    L.matchesPattern("https://a.foo1.example.com/x", "*.foo*.example.com"),
+    true
+  );
 });
 
 test("protectionReason names every protection", () => {
