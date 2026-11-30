@@ -133,9 +133,13 @@ No network requests, telemetry, or data collection.
   sends on visibility changes and `pagehide`, but browsers may throttle timers
   in long-idle background tabs. A tab whose state expires is treated as
   unprotected.
-- `page-script.js` is a web-accessible resource injected into every page. Sites
-  can detect the extension by observing the injected script. This is inherent
-  to patching page-context APIs from a Manifest V2 extension.
+- `page-script.js` is fetched by the content script and injected through a
+  short-lived `blob:` URL, so the page does not see the extension UUID. Sites
+  can still detect that a script was injected, but cannot confirm which
+  extension it came from.
+- If the page-context script cannot be injected (for example, a strict CSP),
+  the tab is treated as protected and is not discarded while screen-share,
+  notification, or device protections are enabled.
 
 ## Native alternative (no extension)
 

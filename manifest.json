@@ -17,7 +17,6 @@
       "match_about_blank": true
     }
   ],
-  "web_accessible_resources": ["page-script.js"],
   "browser_action": {
     "default_title": "Zen Tab Suspender",
     "default_popup": "popup.html",

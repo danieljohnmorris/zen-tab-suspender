@@ -262,6 +262,7 @@ test("protectionReason names runtime protections", () => {
           notifications: false,
           usb: false,
           bluetooth: false,
+          pageScriptInjected: true,
         },
         state
       ),
@@ -284,6 +285,10 @@ test("protectionReason names runtime protections", () => {
   assert.equal(
     L.protectionReason(withState({ bluetooth: true }), s, NOW),
     "devices"
+  );
+  assert.equal(
+    L.protectionReason(withState({ pageScriptInjected: false }), s, NOW),
+    "pageScriptMissing"
   );
 
   const off = L.normalizeSettings({
@@ -310,6 +315,10 @@ test("protectionReason names runtime protections", () => {
   assert.equal(L.protectionReason(withState({ usb: true }), off, NOW), null);
   assert.equal(
     L.protectionReason(withState({ bluetooth: true }), off, NOW),
+    null
+  );
+  assert.equal(
+    L.protectionReason(withState({ pageScriptInjected: false }), off, NOW),
     null
   );
 });

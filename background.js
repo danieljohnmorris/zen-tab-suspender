@@ -11,6 +11,7 @@
     "notifications",
     "usb",
     "bluetooth",
+    "pageScriptInjected",
   ];
 
   function createSuspender(api) {
@@ -43,7 +44,7 @@
     function aggregateTabState(tabId, now) {
       const frames = tabStates.get(tabId);
       if (!frames) return null;
-      const result = {};
+      const result = { pageScriptInjected: true };
       let any = false;
       for (const [frameId, entry] of frames) {
         if (now - entry.updatedAt > STATE_TTL_MS) {
@@ -52,7 +53,11 @@
         }
         any = true;
         for (const key of STATE_KEYS) {
-          result[key] = result[key] || entry.state[key];
+          if (key === "pageScriptInjected") {
+            result[key] = result[key] && entry.state[key];
+          } else {
+            result[key] = result[key] || entry.state[key];
+          }
         }
       }
       if (!frames.size) tabStates.delete(tabId);

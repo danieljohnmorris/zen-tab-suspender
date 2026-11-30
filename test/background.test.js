@@ -351,6 +351,17 @@ test("onInstalled injects into existing tabs", async (t) => {
   assert.deepEqual(calls.map((call) => call.id), [1]);
 });
 
+test("aggregateTabState requires every frame to inject the page script", () => {
+  const tabs = makeTabs();
+  const { api } = makeApi(tabs, { idleMinutes: 30 });
+  const suspender = createSuspender(api);
+
+  suspender.updateTabState(4, 0, { pageScriptInjected: true });
+  suspender.updateTabState(4, 1, { pageScriptInjected: false });
+  const state = suspender.aggregateTabState(4, Date.now());
+  assert.equal(state.pageScriptInjected, false);
+});
+
 test("aggregateTabState drops stale frames", () => {
   const tabs = makeTabs();
   const { api } = makeApi(tabs, { idleMinutes: 30 });

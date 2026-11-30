@@ -43,9 +43,10 @@ function makeForm(fields) {
 function loadContent(options = {}) {
   const listeners = {};
   const messages = [];
+  const appended = [];
   const document = {
     activeElement: options.activeElement || null,
-    documentElement: { appendChild: () => {} },
+    documentElement: { appendChild: (el) => appended.push(el) },
     head: null,
     querySelectorAll: () => options.media || [],
     addEventListener: (type, fn) => {
@@ -82,6 +83,16 @@ function loadContent(options = {}) {
     setTimeout,
     Math: { random: () => 0.5 },
     Date: { now: () => 123 },
+    fetch: async () => ({ text: async () => "/* page script */" }),
+    Blob: class {
+      constructor(parts) {
+        this.parts = parts;
+      }
+    },
+    URL: {
+      createObjectURL: () => "blob:test",
+      revokeObjectURL: () => {},
+    },
     JSON,
     Object,
     String,
@@ -94,7 +105,7 @@ function loadContent(options = {}) {
   const code = fs.readFileSync(path.join(__dirname, "../content.js"), "utf8");
   vm.runInContext(code, context);
   if (options.loadTwice) vm.runInContext(code, context);
-  return { listeners, messages, window };
+  return { listeners, messages, window, document, appended };
 }
 
 function fire(listeners, type, target) {
@@ -339,6 +350,22 @@ test("content script is idempotent when injected twice", () => {
   assert.equal(listeners.reset.length, 1);
   assert.equal(listeners.focusin.length, 1);
   assert.equal(listeners.message.length, 1);
+});
+
+test("content script injects the page script via a blob URL", async () => {
+  const { appended } = loadContent();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(appended.length, 1);
+  assert.equal(appended[0].src, "blob:test");
+  assert.equal(appended[0].dataset.nonce, "i3f");
+});
+
+test("content script reports page script injection state", async () => {
+  const { appended, messages } = loadContent();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(lastState(messages).pageScriptInjected, false);
+  appended[0].onload();
+  assert.equal(lastState(messages).pageScriptInjected, true);
 });
 
 test("content script forwards page state messages", () => {

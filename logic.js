@@ -287,6 +287,14 @@
     if (settings.protectDevices && (state.usb || state.bluetooth)) {
       return "devices";
     }
+    if (
+      state.pageScriptInjected === false &&
+      (settings.protectScreenShare ||
+        settings.protectNotifications ||
+        settings.protectDevices)
+    ) {
+      return "pageScriptMissing";
+    }
 
     if (tab.pinned && !settings.discardPinned) return "pinned";
     if (tab.autoDiscardable === false) return "autoDiscardable";

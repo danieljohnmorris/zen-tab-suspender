@@ -12,6 +12,7 @@
     notifications: false,
     usb: false,
     bluetooth: false,
+    pageScriptInjected: false,
   };
   const dirtyFields = new Set();
   const initialContent = new WeakMap();
@@ -109,6 +110,7 @@
       notifications: pageState.notifications,
       usb: pageState.usb,
       bluetooth: pageState.bluetooth,
+      pageScriptInjected: pageState.pageScriptInjected,
     };
   }
 
@@ -182,20 +184,31 @@
     send();
   });
 
-  function injectPageScript() {
+  async function injectPageScript() {
     const parent = document.documentElement || document.head;
     if (!parent) {
       setTimeout(injectPageScript, 0);
       return;
     }
     try {
+      const response = await fetch(api.runtime.getURL("page-script.js"));
+      const code = await response.text();
+      const blob = new Blob([code], { type: "text/javascript" });
+      const url = URL.createObjectURL(blob);
       const script = document.createElement("script");
-      script.src = api.runtime.getURL("page-script.js");
+      script.src = url;
       script.async = false;
       script.dataset.nonce = nonce;
       script.onload = () => {
+        URL.revokeObjectURL(url);
         script.removeAttribute("data-nonce");
         script.remove();
+        pageState.pageScriptInjected = true;
+        send(true);
+      };
+      script.onerror = () => {
+        pageState.pageScriptInjected = false;
+        send(true);
       };
       parent.appendChild(script);
     } catch {
