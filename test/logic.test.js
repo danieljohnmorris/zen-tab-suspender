@@ -216,6 +216,10 @@ test("matchesPattern handles hosts, subdomains and URL prefixes", () => {
     L.matchesPattern("https://a.foo1.example.com/x", "*.foo*.example.com"),
     true
   );
+  assert.equal(
+    L.matchesPattern("https://bücher.example/x", "*://bücher.example/*"),
+    true
+  );
 });
 
 test("protectionReason names every protection", () => {

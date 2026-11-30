@@ -33,6 +33,8 @@
     "range",
   ]);
   let lastSent = "";
+  const nonce =
+    Math.random().toString(36).slice(2) + Date.now().toString(36);
 
   function mediaPlaying() {
     const media = document.querySelectorAll("video, audio");
@@ -63,7 +65,9 @@
         const defaultIndex = Array.from(el.options).findIndex(
           (option) => option.defaultSelected
         );
-        const effectiveDefault = defaultIndex === -1 ? 0 : defaultIndex;
+        const isListBox = (el.size || 1) > 1;
+        const effectiveDefault =
+          defaultIndex === -1 ? (isListBox ? -1 : 0) : defaultIndex;
         return selectedIndex !== effectiveDefault;
       }
       if (el.tagName === "TEXTAREA") {
@@ -166,11 +170,14 @@
   document.addEventListener("pause", () => send(), true);
   document.addEventListener("ended", () => send(), true);
   document.addEventListener("emptied", () => send(), true);
+  document.addEventListener("visibilitychange", () => send(true));
+  window.addEventListener("pagehide", () => send(true));
 
   window.addEventListener("message", (event) => {
     if (event.source !== window) return;
     const data = event.data;
     if (!data || data.type !== "zen-tab-suspender:page-state") return;
+    if (data.nonce !== nonce) return;
     Object.assign(pageState, data.state || {});
     send();
   });
@@ -185,7 +192,11 @@
       const script = document.createElement("script");
       script.src = api.runtime.getURL("page-script.js");
       script.async = false;
-      script.onload = () => script.remove();
+      script.dataset.nonce = nonce;
+      script.onload = () => {
+        script.removeAttribute("data-nonce");
+        script.remove();
+      };
       parent.appendChild(script);
     } catch {
       /* CSP or missing document element */

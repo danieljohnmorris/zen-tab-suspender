@@ -55,7 +55,9 @@ function loadContent(options = {}) {
       src: "",
       async: false,
       onload: null,
+      dataset: {},
       remove: () => {},
+      removeAttribute: () => {},
     }),
   };
   const window = {
@@ -78,6 +80,8 @@ function loadContent(options = {}) {
     window,
     setInterval: () => 0,
     setTimeout,
+    Math: { random: () => 0.5 },
+    Date: { now: () => 123 },
     JSON,
     Object,
     String,
@@ -240,6 +244,29 @@ test("content script treats the implicit first option as the default", () => {
   assert.equal(lastState(messages).dirtyForm, false);
 });
 
+test("content script treats an unselected list box as clean", () => {
+  const { listeners, messages } = loadContent();
+  const select = makeElement({
+    tagName: "SELECT",
+    size: 3,
+    options: [
+      { value: "", defaultSelected: false, selected: false },
+      { value: "a", defaultSelected: false, selected: false },
+    ],
+  });
+
+  fire(listeners, "change", select);
+  assert.equal(lastState(messages).dirtyForm, false);
+
+  select.options[0].selected = true;
+  fire(listeners, "change", select);
+  assert.equal(lastState(messages).dirtyForm, true);
+
+  select.options[0].selected = false;
+  fire(listeners, "change", select);
+  assert.equal(lastState(messages).dirtyForm, false);
+});
+
 test("content script clears form-associated fields outside the form", async () => {
   const { listeners, messages } = loadContent();
   const input = makeElement({ value: "draft" });
@@ -319,10 +346,26 @@ test("content script forwards page state messages", () => {
   const event = {
     type: "message",
     source: window,
-    data: { type: "zen-tab-suspender:page-state", state: { media: true } },
+    data: {
+      type: "zen-tab-suspender:page-state",
+      nonce: "i3f",
+      state: { media: true },
+    },
   };
   for (const fn of listeners.message || []) fn(event);
   assert.equal(lastState(messages).media, true);
+});
+
+test("content script ignores page state messages without the nonce", () => {
+  const { listeners, messages, window } = loadContent();
+  const count = messages.length;
+  const event = {
+    type: "message",
+    source: window,
+    data: { type: "zen-tab-suspender:page-state", state: { media: true } },
+  };
+  for (const fn of listeners.message || []) fn(event);
+  assert.equal(messages.length, count);
 });
 
 test("content script reports media state on play and pause", () => {

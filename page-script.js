@@ -16,6 +16,8 @@
   const bluetoothDevices = new Set();
   const patchedUsbDevices = new WeakSet();
   const patchedBluetoothDevices = new WeakSet();
+  const nonce =
+    (document.currentScript && document.currentScript.dataset.nonce) || "";
 
   function pruneTracks(set) {
     for (const track of set) {
@@ -32,7 +34,11 @@
     state.usb = usbDevices.size > 0;
     state.bluetooth = bluetoothDevices.size > 0;
     window.postMessage(
-      { type: "zen-tab-suspender:page-state", state: Object.assign({}, state) },
+      {
+        type: "zen-tab-suspender:page-state",
+        nonce,
+        state: Object.assign({}, state),
+      },
       "*"
     );
   }

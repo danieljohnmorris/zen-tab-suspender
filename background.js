@@ -3,7 +3,7 @@
   "use strict";
 
   const L = root.TabSuspenderLogic;
-  const STATE_TTL_MS = 15000;
+  const STATE_TTL_MS = 60000;
   const STATE_KEYS = [
     "media",
     "screenShare",

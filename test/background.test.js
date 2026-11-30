@@ -358,7 +358,7 @@ test("aggregateTabState drops stale frames", () => {
 
   suspender.updateTabState(4, 0, { media: true });
   assert.equal(suspender.aggregateTabState(4, Date.now()).media, true);
-  assert.equal(suspender.aggregateTabState(4, Date.now() + 16000), null);
+  assert.equal(suspender.aggregateTabState(4, Date.now() + 61000), null);
 });
 
 test("aggregateTabState keeps fresh frames and drops stale ones", (t) => {
@@ -371,7 +371,7 @@ test("aggregateTabState keeps fresh frames and drops stale ones", (t) => {
   suspender.updateTabState(4, 0, { media: true });
   t.mock.timers.setTime(2000);
   suspender.updateTabState(4, 1, { dirtyForm: true });
-  t.mock.timers.setTime(17000);
+  t.mock.timers.setTime(62000);
 
   const state = suspender.aggregateTabState(4, Date.now());
   assert.equal(state.media, false);

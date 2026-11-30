@@ -95,8 +95,12 @@ function loadPageScript(options = {}) {
     getDevices: async () => options.bluetoothDevices || [],
   };
   const navigator = { mediaDevices, usb, bluetooth };
+  const document = {
+    currentScript: { dataset: { nonce: "test" } },
+  };
   const context = {
     window,
+    document,
     navigator,
     MediaStreamTrack: FakeTrack,
     setInterval: (fn) => {

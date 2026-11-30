@@ -123,6 +123,20 @@ preference; the extension does not fake a ring.
 
 No network requests, telemetry, or data collection.
 
+## Security notes
+
+- Page-to-extension state messages carry a per-document nonce. The page can
+  read the nonce from the injected script tag, so this is hardening against
+  accidental or casual spoofing, not a security boundary. A page can still
+  report false protection state.
+- Frame state expires after 60 seconds without a heartbeat. The content script
+  sends on visibility changes and `pagehide`, but browsers may throttle timers
+  in long-idle background tabs. A tab whose state expires is treated as
+  unprotected.
+- `page-script.js` is a web-accessible resource injected into every page. Sites
+  can detect the extension by observing the injected script. This is inherent
+  to patching page-context APIs from a Manifest V2 extension.
+
 ## Native alternative (no extension)
 
 In `about:config`:

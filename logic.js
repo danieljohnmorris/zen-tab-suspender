@@ -159,7 +159,9 @@
     const isWildcardScheme = schemePattern.includes("*");
     let parsed;
     try {
-      parsed = new URL((isWildcardScheme ? "x" : schemePattern) + "://" + rest);
+      parsed = new URL(
+        (isWildcardScheme ? "https" : schemePattern) + "://" + rest
+      );
     } catch {
       return null;
     }
