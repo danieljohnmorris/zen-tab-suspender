@@ -217,6 +217,36 @@ test("runOnce ignores paused downloads", async () => {
   assert.deepEqual(discarded, [4, 5]);
 });
 
+test("runOnce ignores a missing downloads API", async () => {
+  const tabs = makeTabs();
+  const { api, discarded } = makeApi(tabs, {
+    idleMinutes: 30,
+    minLoadedTabs: 0,
+  });
+  delete api.downloads;
+  const suspender = createSuspender(api);
+  await suspender.loadSettings();
+
+  await suspender.runOnce();
+
+  assert.deepEqual(discarded, [4, 5]);
+});
+
+test("runOnce ignores a non-array downloads result", async () => {
+  const tabs = makeTabs();
+  const { api, discarded } = makeApi(tabs, {
+    idleMinutes: 30,
+    minLoadedTabs: 0,
+  });
+  api.downloads = { search: async () => null };
+  const suspender = createSuspender(api);
+  await suspender.loadSettings();
+
+  await suspender.runOnce();
+
+  assert.deepEqual(discarded, [4, 5]);
+});
+
 test("runOnce records a check while a download is active", async () => {
   const tabs = makeTabs();
   const { api } = makeApi(tabs, {
@@ -235,6 +265,7 @@ test("runOnce records a check while a download is active", async () => {
   assert.equal(result.skipped, "downloads");
   assert.ok(result.summary);
   assert.ok(status.lastRun > 0);
+  assert.equal(status.lastDiscarded, 0);
 });
 
 test("injectIntoExistingTabs injects content.js into eligible tabs", async () => {
@@ -260,6 +291,66 @@ test("injectIntoExistingTabs injects content.js into eligible tabs", async () =>
   ]);
 });
 
+test("injectIntoExistingTabs continues after a tab injection failure", async () => {
+  const tabs = [
+    { id: 1, url: "https://a.test/" },
+    { id: 2, url: "https://b.test/" },
+  ];
+  const calls = [];
+  const { api } = makeApi(tabs, {});
+  api.tabs.executeScript = async (id, options) => {
+    calls.push({ id, options });
+    if (id === 1) throw new Error("blocked");
+  };
+  const suspender = createSuspender(api);
+
+  await suspender.injectIntoExistingTabs();
+
+  assert.deepEqual(calls.map((call) => call.id), [1, 2]);
+});
+
+test("injectIntoExistingTabs tolerates a query failure", async () => {
+  const { api } = makeApi([], {});
+  let injected = false;
+  api.tabs.query = async () => {
+    throw new Error("tabs unavailable");
+  };
+  api.tabs.executeScript = async () => {
+    injected = true;
+  };
+  const suspender = createSuspender(api);
+
+  await suspender.injectIntoExistingTabs();
+
+  assert.equal(injected, false);
+});
+
+test("onInstalled injects into existing tabs", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
+  const tabs = [{ id: 1, url: "https://a.test/" }];
+  const calls = [];
+  const { api } = makeApi(tabs, {});
+  let onInstalled;
+  api.runtime.onInstalled = {
+    addListener: (fn) => {
+      onInstalled = fn;
+    },
+  };
+  api.tabs.executeScript = async (id, options) => {
+    calls.push({ id, options });
+  };
+  const suspender = createSuspender(api);
+
+  suspender.start();
+  await new Promise((resolve) => setImmediate(resolve));
+  calls.length = 0;
+
+  onInstalled({ reason: "install" });
+  await new Promise((resolve) => setImmediate(resolve));
+
+  assert.deepEqual(calls.map((call) => call.id), [1]);
+});
+
 test("aggregateTabState drops stale frames", () => {
   const tabs = makeTabs();
   const { api } = makeApi(tabs, { idleMinutes: 30 });
@@ -268,6 +359,23 @@ test("aggregateTabState drops stale frames", () => {
   suspender.updateTabState(4, 0, { media: true });
   assert.equal(suspender.aggregateTabState(4, Date.now()).media, true);
   assert.equal(suspender.aggregateTabState(4, Date.now() + 16000), null);
+});
+
+test("aggregateTabState keeps fresh frames and drops stale ones", (t) => {
+  t.mock.timers.enable({ apis: ["Date"] });
+  t.mock.timers.setTime(1000);
+  const tabs = makeTabs();
+  const { api } = makeApi(tabs, { idleMinutes: 30 });
+  const suspender = createSuspender(api);
+
+  suspender.updateTabState(4, 0, { media: true });
+  t.mock.timers.setTime(2000);
+  suspender.updateTabState(4, 1, { dirtyForm: true });
+  t.mock.timers.setTime(17000);
+
+  const state = suspender.aggregateTabState(4, Date.now());
+  assert.equal(state.media, false);
+  assert.equal(state.dirtyForm, true);
 });
 
 test("runOnce force mode still pauses for downloads", async () => {
@@ -324,11 +432,15 @@ test("start clears tab state on navigation and removal", async (t) => {
       listeners.onReplaced = fn;
     },
   };
-  api.tabs.executeScript = async () => {};
+  const injected = [];
+  api.tabs.executeScript = async (id) => {
+    injected.push(id);
+  };
   const suspender = createSuspender(api);
 
   suspender.start();
   await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(injected, [1, 2, 3, 4, 5, 6]);
 
   suspender.updateTabState(4, 0, { media: true });
   listeners.onUpdated(4, { status: "loading" });
@@ -336,5 +448,9 @@ test("start clears tab state on navigation and removal", async (t) => {
 
   suspender.updateTabState(4, 0, { media: true });
   listeners.onRemoved(4);
+  assert.equal(suspender.aggregateTabState(4, Date.now()), null);
+
+  suspender.updateTabState(4, 0, { media: true });
+  listeners.onReplaced(5, 4);
   assert.equal(suspender.aggregateTabState(4, Date.now()), null);
 });

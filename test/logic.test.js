@@ -60,6 +60,18 @@ test("normalizeSettings maps levels and preserves legacy idleMinutes", () => {
     L.normalizeSettings({ level: "moderate", idleMinutes: 5 }).idleMinutes,
     120
   );
+  assert.equal(L.normalizeSettings({ level: "" }).level, "custom");
+  assert.equal(L.normalizeSettings({ level: null }).level, "custom");
+  assert.equal(L.normalizeSettings({ level: "  " }).level, "custom");
+  assert.equal(L.normalizeSettings({ level: "Custom" }).level, "custom");
+  assert.equal(
+    L.normalizeSettings({ level: "custom", idleMinutes: 0 }).idleMinutes,
+    1
+  );
+  assert.equal(
+    L.normalizeSettings({ level: "custom", idleMinutes: 99999 }).idleMinutes,
+    1440
+  );
 });
 
 test("matchesPattern handles hosts, subdomains and URL prefixes", () => {
@@ -166,6 +178,10 @@ test("matchesPattern handles hosts, subdomains and URL prefixes", () => {
   assert.equal(
     L.matchesPattern("https://example.com/watch", "https://example.com/watch?v=*"),
     false
+  );
+  assert.equal(
+    L.matchesPattern("https://Example.com/x", "https://example.com/*"),
+    true
   );
 });
 
@@ -345,6 +361,42 @@ test("force ignores the idle threshold but keeps protections", () => {
   assert.deepEqual(
     L.pickCandidates(tabs, s, NOW, { force: true }).map((t) => t.id),
     [4, 5]
+  );
+});
+
+test("force mode keeps every runtime protection", () => {
+  const s = L.normalizeSettings({ idleMinutes: 30, minLoadedTabs: 0 });
+  const tabs = [
+    tab({
+      id: 1,
+      lastAccessed: NOW - 120 * MIN,
+      _protectionState: { screenShare: true },
+    }),
+    tab({
+      id: 2,
+      lastAccessed: NOW - 120 * MIN,
+      _protectionState: { dirtyForm: true },
+    }),
+    tab({
+      id: 3,
+      lastAccessed: NOW - 120 * MIN,
+      _protectionState: { notifications: true },
+    }),
+    tab({
+      id: 4,
+      lastAccessed: NOW - 120 * MIN,
+      _protectionState: { usb: true },
+    }),
+    tab({
+      id: 5,
+      lastAccessed: NOW - 120 * MIN,
+      _protectionState: { bluetooth: true },
+    }),
+    tab({ id: 6, lastAccessed: NOW - 120 * MIN }),
+  ];
+  assert.deepEqual(
+    L.pickCandidates(tabs, s, NOW, { force: true }).map((t) => t.id),
+    [6]
   );
 });
 

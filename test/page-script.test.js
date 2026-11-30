@@ -151,6 +151,15 @@ test("page script prunes ended tracks on the next post", async () => {
   assert.equal(lastState(messages).media, false);
 });
 
+test("page script clears media state on the ended event", async () => {
+  const { messages, navigator } = loadPageScript();
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  assert.equal(lastState(messages).media, true);
+
+  stream.getTracks()[0].listeners.ended[0]();
+  assert.equal(lastState(messages).media, false);
+});
+
 test("page script clears USB state on disconnect", async () => {
   const { messages, navigator, usbListeners } = loadPageScript();
   const device = await navigator.usb.requestDevice({ filters: [] });
@@ -158,6 +167,16 @@ test("page script clears USB state on disconnect", async () => {
   assert.equal(lastState(messages).usb, true);
 
   usbListeners.disconnect[0]({ device });
+  assert.equal(lastState(messages).usb, false);
+});
+
+test("page script clears USB state when a device closes", async () => {
+  const { messages, navigator } = loadPageScript();
+  const device = await navigator.usb.requestDevice({ filters: [] });
+  await device.open();
+  assert.equal(lastState(messages).usb, true);
+
+  await device.close();
   assert.equal(lastState(messages).usb, false);
 });
 
@@ -178,6 +197,16 @@ test("page script clears Bluetooth state on gattserverdisconnected", async () =>
   assert.equal(lastState(messages).bluetooth, true);
 
   device.listeners.gattserverdisconnected[0]();
+  assert.equal(lastState(messages).bluetooth, false);
+});
+
+test("page script clears Bluetooth state when gatt disconnects", async () => {
+  const { messages, navigator } = loadPageScript();
+  const device = await navigator.bluetooth.requestDevice({ filters: [] });
+  await device.gatt.connect();
+  assert.equal(lastState(messages).bluetooth, true);
+
+  device.gatt.disconnect();
   assert.equal(lastState(messages).bluetooth, false);
 });
 

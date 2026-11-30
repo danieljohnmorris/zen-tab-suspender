@@ -44,7 +44,7 @@ function loadContent(options = {}) {
     activeElement: options.activeElement || null,
     documentElement: { appendChild: () => {} },
     head: null,
-    querySelectorAll: () => [],
+    querySelectorAll: () => options.media || [],
     addEventListener: (type, fn) => {
       (listeners[type] ||= []).push(fn);
     },
@@ -86,7 +86,8 @@ function loadContent(options = {}) {
   vm.createContext(context);
   const code = fs.readFileSync(path.join(__dirname, "../content.js"), "utf8");
   vm.runInContext(code, context);
-  return { listeners, messages };
+  if (options.loadTwice) vm.runInContext(code, context);
+  return { listeners, messages, window };
 }
 
 function fire(listeners, type, target) {
@@ -237,6 +238,84 @@ test("content script seeds the focused contenteditable", () => {
   editor.textContent = "";
   fire(listeners, "input", editor);
   assert.equal(lastState(messages).dirtyForm, true);
+});
+
+test("content script detects range, color and file changes", () => {
+  const { listeners, messages } = loadContent();
+  const range = makeElement({
+    type: "range",
+    value: "50",
+    defaultValue: "0",
+  });
+  fire(listeners, "input", range);
+  assert.equal(lastState(messages).dirtyForm, true);
+
+  const color = makeElement({
+    type: "color",
+    value: "#ffffff",
+    defaultValue: "#000000",
+  });
+  fire(listeners, "input", color);
+  assert.equal(lastState(messages).dirtyForm, true);
+
+  const file = makeElement({ type: "file", value: "C:\\fakepath\\a.txt" });
+  fire(listeners, "change", file);
+  assert.equal(lastState(messages).dirtyForm, true);
+});
+
+test("content script is idempotent when injected twice", () => {
+  const { listeners } = loadContent({ loadTwice: true });
+  assert.equal(listeners.input.length, 1);
+  assert.equal(listeners.change.length, 1);
+  assert.equal(listeners.submit.length, 1);
+  assert.equal(listeners.reset.length, 1);
+  assert.equal(listeners.focusin.length, 1);
+  assert.equal(listeners.message.length, 1);
+});
+
+test("content script forwards page state messages", () => {
+  const { listeners, messages, window } = loadContent();
+  const event = {
+    type: "message",
+    source: window,
+    data: { type: "zen-tab-suspender:page-state", state: { media: true } },
+  };
+  for (const fn of listeners.message || []) fn(event);
+  assert.equal(lastState(messages).media, true);
+});
+
+test("content script reports media state on play and pause", () => {
+  const media = { paused: true, ended: false, readyState: 4 };
+  const { listeners, messages } = loadContent({ media: [media] });
+  assert.equal(lastState(messages).media, false);
+
+  media.paused = false;
+  fire(listeners, "play", media);
+  assert.equal(lastState(messages).media, true);
+
+  media.paused = true;
+  fire(listeners, "pause", media);
+  assert.equal(lastState(messages).media, false);
+});
+
+test("content script deduplicates identical state messages", () => {
+  const { listeners, messages } = loadContent();
+  const input = makeElement({ value: "draft" });
+  fire(listeners, "input", input);
+  const count = messages.length;
+  fire(listeners, "input", input);
+  assert.equal(messages.length, count);
+});
+
+test("content script prunes disconnected dirty fields", () => {
+  const { listeners, messages } = loadContent();
+  const input = makeElement({ value: "draft" });
+  fire(listeners, "input", input);
+  assert.equal(lastState(messages).dirtyForm, true);
+
+  input.isConnected = false;
+  fire(listeners, "input", input);
+  assert.equal(lastState(messages).dirtyForm, false);
 });
 
 test("content script keeps dirty state when submit is prevented", async () => {
