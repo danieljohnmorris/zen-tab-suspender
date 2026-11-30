@@ -204,6 +204,22 @@ test("matchesPattern handles hosts, subdomains and URL prefixes", () => {
   );
   assert.equal(
     L.matchesPattern("https://example.com/path", "*://example.com:443/path"),
+    true
+  );
+  assert.equal(
+    L.matchesPattern("https://example.com/path", "*://example.com:8443/path"),
+    false
+  );
+  assert.equal(
+    L.matchesPattern("https://example.com:443/", "*://example.com"),
+    true
+  );
+  assert.equal(
+    L.matchesPattern("http://example.com:80/editor", "*://example.com"),
+    true
+  );
+  assert.equal(
+    L.matchesPattern("https://example.com:8443/", "*://example.com"),
     false
   );
   assert.equal(

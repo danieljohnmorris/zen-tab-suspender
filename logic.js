@@ -151,6 +151,15 @@
     return rawPortFromAuthority(authority);
   }
 
+  function normalizePort(port, scheme) {
+    const value = String(port || "");
+    if (!value) return "";
+    const lower = String(scheme || "").toLowerCase();
+    if (value === "80" && lower === "http") return "";
+    if (value === "443" && lower === "https") return "";
+    return value;
+  }
+
   function parseSchemePattern(raw) {
     const schemeEnd = raw.indexOf("://");
     if (schemeEnd === -1) return null;
@@ -206,7 +215,13 @@
         return false;
       }
       if (patternUrl.schemePattern.includes("*")) {
-        if (rawPort(rawUrl) !== patternUrl.port) return false;
+        const scheme = parsed.protocol.replace(/:$/, "");
+        if (
+          normalizePort(rawPort(rawUrl), scheme) !==
+          normalizePort(patternUrl.port, scheme)
+        ) {
+          return false;
+        }
       } else if (parsed.port !== patternUrl.port) {
         return false;
       }
