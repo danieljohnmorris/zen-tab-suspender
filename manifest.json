@@ -3,7 +3,14 @@
   "name": "Zen Tab Suspender",
   "version": "1.1.0",
   "description": "Time-based tab suspension for Zen Browser: discards idle background tabs so they stop using CPU and memory.",
-  "permissions": ["tabs", "storage", "alarms", "downloads", "menus"],
+  "permissions": [
+    "tabs",
+    "storage",
+    "alarms",
+    "downloads",
+    "menus",
+    "webNavigation"
+  ],
   "background": {
     "scripts": ["logic.js", "background.js"],
     "persistent": true

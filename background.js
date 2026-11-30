@@ -40,6 +40,23 @@
       tabStates.delete(tabId);
     }
 
+    async function reconcileFrames(tabId) {
+      if (!api.webNavigation || !api.webNavigation.getAllFrames) return;
+      try {
+        const frames = await api.webNavigation.getAllFrames({ tabId });
+        if (!Array.isArray(frames)) return;
+        const live = new Set(frames.map((frame) => frame.frameId));
+        const stored = tabStates.get(tabId);
+        if (!stored) return;
+        for (const frameId of stored.keys()) {
+          if (!live.has(frameId)) stored.delete(frameId);
+        }
+        if (!stored.size) tabStates.delete(tabId);
+      } catch {
+        /* ignore frame reconciliation failures */
+      }
+    }
+
     function aggregateTabState(tabId) {
       const frames = tabStates.get(tabId);
       if (!frames || !frames.size) return null;
@@ -162,9 +179,12 @@
 
       const tabs = await api.tabs.query({});
       const now = Date.now();
-      const enriched = tabs.map((tab) =>
-        Object.assign({}, tab, {
-          _protectionState: aggregateTabState(tab.id, now),
+      const enriched = await Promise.all(
+        tabs.map(async (tab) => {
+          await reconcileFrames(tab.id);
+          return Object.assign({}, tab, {
+            _protectionState: aggregateTabState(tab.id),
+          });
         })
       );
       const candidates = L.pickCandidates(enriched, settings, now, { force });
@@ -247,6 +267,10 @@
       }
     }
 
+    function isPrivilegedSender(sender) {
+      return Boolean(sender && !sender.tab);
+    }
+
     function handleMessage(msg, sender) {
       if (msg && msg.type === "protectionState" && sender && sender.tab) {
         updateTabState(sender.tab.id, sender.frameId, msg.state);
@@ -263,13 +287,21 @@
           }
           return Promise.resolve({ ok: true });
         case "getStatus":
-          return getStatus();
+          return isPrivilegedSender(sender)
+            ? getStatus()
+            : Promise.resolve(null);
         case "getSettings":
-          return Promise.resolve(settings);
+          return isPrivilegedSender(sender)
+            ? Promise.resolve(settings)
+            : Promise.resolve(null);
         case "saveSettings":
-          return saveSettings(msg.settings);
+          return isPrivilegedSender(sender)
+            ? saveSettings(msg.settings)
+            : Promise.resolve(null);
         case "runNow":
-          return runOnce({ force: true });
+          return isPrivilegedSender(sender)
+            ? runOnce({ force: true })
+            : Promise.resolve(null);
         default:
           return Promise.resolve(null);
       }
@@ -330,6 +362,7 @@
       updateTabState,
       clearTabState,
       aggregateTabState,
+      reconcileFrames,
       handleMessage,
       get settings() {
         return settings;

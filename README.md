@@ -114,6 +114,8 @@ preference; the extension does not fake a ring.
 ## Permissions
 
 - `tabs`, `storage`, `alarms` — tab state, settings, and the timer.
+- `webNavigation` — reconcile stored frame state against live frames so a
+  removed iframe cannot keep a tab protected indefinitely.
 - `downloads` — pause while a download is in progress.
 - `menus` — the **Suspend this tab** context-menu item.
 - `<all_urls>` content script — detect playing media and dirty forms, including
@@ -131,8 +133,10 @@ No network requests, telemetry, or data collection.
   report false protection state.
 - Frame state persists until the frame unloads or the tab navigates or closes.
   The content script sends a `frameUnload` message on `pagehide`, and the
-  background clears state on navigation, removal, and replacement. This avoids
-  discarding a tab whose heartbeat was throttled in the background.
+  background clears state on navigation, removal, and replacement. Before each
+  run, the background also reconciles stored frames against
+  `webNavigation.getAllFrames` so a removed iframe cannot keep a tab protected.
+  This avoids discarding a tab whose heartbeat was throttled in the background.
 - `page-script.js` is fetched by the content script and injected through a
   short-lived `blob:` URL, so the page does not see the extension UUID. Sites
   can still detect that a script was injected, but cannot confirm which

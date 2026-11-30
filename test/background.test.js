@@ -395,6 +395,64 @@ test("frameUnload clears only the unloaded frame", async () => {
   assert.equal(state.dirtyForm, true);
 });
 
+test("reconcileFrames drops frames that are no longer live", async () => {
+  const tabs = makeTabs();
+  const { api } = makeApi(tabs, { idleMinutes: 30 });
+  api.webNavigation = {
+    getAllFrames: async () => [{ frameId: 0 }],
+  };
+  const suspender = createSuspender(api);
+
+  suspender.updateTabState(4, 0, { media: true });
+  suspender.updateTabState(4, 1, { dirtyForm: true });
+  await suspender.reconcileFrames(4);
+
+  const state = suspender.aggregateTabState(4);
+  assert.equal(state.media, true);
+  assert.equal(state.dirtyForm, false);
+});
+
+test("handleMessage rejects privileged messages from content scripts", async () => {
+  const tabs = makeTabs();
+  const { api } = makeApi(tabs, { idleMinutes: 30 });
+  const suspender = createSuspender(api);
+  const sender = { tab: { id: 4 }, frameId: 0 };
+
+  assert.equal(
+    await suspender.handleMessage({ type: "getSettings" }, sender),
+    null
+  );
+  assert.equal(
+    await suspender.handleMessage({ type: "getStatus" }, sender),
+    null
+  );
+  assert.equal(
+    await suspender.handleMessage(
+      { type: "saveSettings", settings: { idleMinutes: 5 } },
+      sender
+    ),
+    null
+  );
+  assert.equal(
+    await suspender.handleMessage({ type: "runNow" }, sender),
+    null
+  );
+});
+
+test("handleMessage serves privileged messages from extension pages", async () => {
+  const tabs = makeTabs();
+  const { api } = makeApi(tabs, { idleMinutes: 30 });
+  const suspender = createSuspender(api);
+  await suspender.loadSettings();
+  const sender = { url: "moz-extension://test/popup.html" };
+
+  const settings = await suspender.handleMessage(
+    { type: "getSettings" },
+    sender
+  );
+  assert.equal(settings.idleMinutes, 30);
+});
+
 test("runOnce force mode still pauses for downloads", async () => {
   const tabs = makeTabs();
   const { api, discarded } = makeApi(tabs, {
