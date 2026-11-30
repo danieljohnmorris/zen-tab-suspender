@@ -24,6 +24,7 @@
     "password",
     "number",
     "date",
+    "datetime",
     "datetime-local",
     "month",
     "week",
@@ -47,11 +48,9 @@
         return el.checked !== el.defaultChecked;
       }
       if (el.tagName === "SELECT") {
-        const defaultOption =
-          Array.from(el.options).find((option) => option.defaultSelected) ||
-          el.options[0];
-        const defaultValue = defaultOption ? defaultOption.value : "";
-        return el.value !== defaultValue;
+        return Array.from(el.options).some(
+          (option) => option.selected !== option.defaultSelected
+        );
       }
       if (el.tagName === "TEXTAREA") {
         return String(el.value || "") !== String(el.defaultValue || "");
@@ -73,6 +72,13 @@
   function pruneDirtyFields() {
     for (const el of dirtyFields) {
       if (!el.isConnected) dirtyFields.delete(el);
+    }
+  }
+
+  function seedActiveElement() {
+    const el = document.activeElement;
+    if (el && el.isContentEditable && !initialContent.has(el)) {
+      initialContent.set(el, el.textContent || "");
     }
   }
 
@@ -121,7 +127,7 @@
     setTimeout(() => {
       if (event.defaultPrevented) return;
       for (const el of dirtyFields) {
-        if (form.contains(el)) dirtyFields.delete(el);
+        if (form.contains(el) || el.form === form) dirtyFields.delete(el);
       }
       send();
     }, 0);
@@ -137,6 +143,7 @@
     },
     true
   );
+  seedActiveElement();
   document.addEventListener("input", markDirty, true);
   document.addEventListener("change", markDirty, true);
   document.addEventListener("submit", clearDirty, true);

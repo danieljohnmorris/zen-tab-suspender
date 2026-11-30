@@ -17,6 +17,7 @@ function makeElement(overrides) {
       defaultChecked: false,
       isContentEditable: false,
       isConnected: true,
+      form: null,
       options: [],
       textContent: "",
       matches(selector) {
@@ -36,10 +37,11 @@ function makeForm(fields) {
   };
 }
 
-function loadContent() {
+function loadContent(options = {}) {
   const listeners = {};
   const messages = [];
   const document = {
+    activeElement: options.activeElement || null,
     documentElement: { appendChild: () => {} },
     head: null,
     querySelectorAll: () => [],
@@ -176,19 +178,65 @@ test("content script clears dirty state when a select returns to default", () =>
   const { listeners, messages } = loadContent();
   const select = makeElement({
     tagName: "SELECT",
-    value: "a",
     options: [
-      { value: "", defaultSelected: true },
-      { value: "a", defaultSelected: false },
+      { value: "", defaultSelected: true, selected: false },
+      { value: "a", defaultSelected: false, selected: true },
     ],
   });
 
   fire(listeners, "change", select);
   assert.equal(lastState(messages).dirtyForm, true);
 
-  select.value = "";
+  select.options[0].selected = true;
+  select.options[1].selected = false;
   fire(listeners, "change", select);
   assert.equal(lastState(messages).dirtyForm, false);
+});
+
+test("content script detects multi-select changes", () => {
+  const { listeners, messages } = loadContent();
+  const select = makeElement({
+    tagName: "SELECT",
+    multiple: true,
+    options: [
+      { value: "a", defaultSelected: true, selected: true },
+      { value: "b", defaultSelected: false, selected: false },
+    ],
+  });
+
+  fire(listeners, "change", select);
+  assert.equal(lastState(messages).dirtyForm, false);
+
+  select.options[1].selected = true;
+  fire(listeners, "change", select);
+  assert.equal(lastState(messages).dirtyForm, true);
+});
+
+test("content script clears form-associated fields outside the form", async () => {
+  const { listeners, messages } = loadContent();
+  const input = makeElement({ value: "draft" });
+  const form = makeForm([]);
+  input.form = form;
+
+  fire(listeners, "input", input);
+  assert.equal(lastState(messages).dirtyForm, true);
+
+  fire(listeners, "submit", form);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(lastState(messages).dirtyForm, false);
+});
+
+test("content script seeds the focused contenteditable", () => {
+  const editor = makeElement({
+    tagName: "DIV",
+    isContentEditable: true,
+    textContent: "draft",
+  });
+  const { listeners, messages } = loadContent({ activeElement: editor });
+
+  editor.textContent = "";
+  fire(listeners, "input", editor);
+  assert.equal(lastState(messages).dirtyForm, true);
 });
 
 test("content script keeps dirty state when submit is prevented", async () => {

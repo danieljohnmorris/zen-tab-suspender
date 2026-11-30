@@ -107,12 +107,66 @@
     return new RegExp("^" + escaped + "$", "i");
   }
 
+  function escapeRegExp(value) {
+    return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  }
+
+  function wildcardHostMatch(hostname, patternHostname) {
+    const host = hostname.toLowerCase();
+    const pattern = patternHostname.toLowerCase();
+    if (!pattern.includes("*")) {
+      return host === pattern;
+    }
+    if (pattern.startsWith("*.")) {
+      const bare = pattern.slice(2);
+      return host === bare || host.endsWith("." + bare);
+    }
+    const regex = new RegExp(
+      "^" + pattern.split("*").map(escapeRegExp).join(".*") + "$",
+      "i"
+    );
+    return regex.test(host);
+  }
+
+  function wildcardPathMatch(path, patternPath) {
+    if (!patternPath.includes("*")) {
+      return path.toLowerCase().startsWith(patternPath.toLowerCase());
+    }
+    return globToRegExp(patternPath.toLowerCase()).test(path.toLowerCase());
+  }
+
+  function parseSchemePattern(raw) {
+    const schemeEnd = raw.indexOf("://");
+    if (schemeEnd === -1) return null;
+    const schemePattern = raw.slice(0, schemeEnd);
+    const rest = raw.slice(schemeEnd + 3);
+    let parsed;
+    try {
+      parsed = new URL("https://" + rest);
+    } catch {
+      return null;
+    }
+    return {
+      schemePattern,
+      hostname: parsed.hostname,
+      port: parsed.port,
+      path: parsed.pathname + parsed.search,
+    };
+  }
+
+  function schemeMatches(protocol, schemePattern) {
+    const scheme = protocol.replace(/:$/, "");
+    if (!schemePattern.includes("*")) {
+      return scheme.toLowerCase() === schemePattern.toLowerCase();
+    }
+    return globToRegExp(schemePattern.toLowerCase()).test(scheme.toLowerCase());
+  }
+
   function matchesPattern(url, pattern) {
     const rawPattern = String(pattern || "").trim();
     const p = rawPattern.toLowerCase();
     if (!p) return false;
     const rawUrl = String(url || "");
-    const lowerUrl = rawUrl.toLowerCase();
 
     let parsed;
     try {
@@ -122,40 +176,64 @@
     }
 
     if (p.includes("://")) {
-      if (p.includes("*")) {
-        return globToRegExp(p).test(lowerUrl);
-      }
-      let patternUrl;
-      try {
-        patternUrl = new URL(rawPattern);
-      } catch {
+      const patternUrl = parseSchemePattern(p);
+      if (!patternUrl) return false;
+      if (!schemeMatches(parsed.protocol, patternUrl.schemePattern)) {
         return false;
       }
-      if (parsed.protocol !== patternUrl.protocol) return false;
-      if (parsed.hostname !== patternUrl.hostname) return false;
+      if (!wildcardHostMatch(parsed.hostname, patternUrl.hostname)) {
+        return false;
+      }
       if (parsed.port !== patternUrl.port) return false;
-      const patternPath = (
-        patternUrl.pathname + patternUrl.search
-      ).toLowerCase();
-      const urlPath = (parsed.pathname + parsed.search).toLowerCase();
-      return urlPath.startsWith(patternPath);
+      return wildcardPathMatch(
+        parsed.pathname + parsed.search,
+        patternUrl.path
+      );
     }
 
     const host = parsed.hostname.toLowerCase();
 
     if (p.startsWith(".") && !p.includes("/")) {
-      return host === p.slice(1);
+      let hostUrl;
+      try {
+        hostUrl = new URL("https://" + p.slice(1));
+      } catch {
+        return false;
+      }
+      if (hostUrl.port && parsed.port !== hostUrl.port) return false;
+      return host === hostUrl.hostname.toLowerCase();
     }
 
     if (p.includes("/")) {
-      const pathPattern = p.startsWith(".") ? p.slice(1) : p;
-      const target = (parsed.host + parsed.pathname + parsed.search).toLowerCase();
-      return pathPattern.includes("*")
-        ? globToRegExp(pathPattern).test(target)
-        : target.startsWith(pathPattern);
+      const slash = p.indexOf("/");
+      const hostPattern = p.slice(0, slash);
+      const pathPattern = p.slice(slash);
+      let hostUrl;
+      try {
+        hostUrl = new URL("https://" + hostPattern);
+      } catch {
+        return false;
+      }
+      if (hostUrl.port && parsed.port !== hostUrl.port) return false;
+      const bare = hostUrl.hostname.startsWith(".")
+        ? hostUrl.hostname.slice(1)
+        : hostUrl.hostname;
+      if (!wildcardHostMatch(host, bare)) return false;
+      return wildcardPathMatch(parsed.pathname + parsed.search, pathPattern);
     }
 
-    const bare = p.startsWith("*.") ? p.slice(2) : p;
+    const hostPattern = p.startsWith("*.") ? p.slice(2) : p;
+    let hostUrl;
+    try {
+      hostUrl = new URL("https://" + hostPattern);
+    } catch {
+      return false;
+    }
+    if (hostUrl.port && parsed.port !== hostUrl.port) return false;
+    const bare = hostUrl.hostname.toLowerCase();
+    if (bare.includes("*")) {
+      return wildcardHostMatch(host, bare);
+    }
     return host === bare || host.endsWith("." + bare);
   }
 

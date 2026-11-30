@@ -207,7 +207,8 @@ test("page script tracks service worker notifications", async () => {
   });
   const registration = new window.ServiceWorkerRegistration();
 
-  await registration.showNotification("hi");
+  const result = await registration.showNotification("hi");
+  assert.equal(result, undefined);
   assert.equal(lastState(messages).notifications, true);
 
   notification.listeners.close[0]();

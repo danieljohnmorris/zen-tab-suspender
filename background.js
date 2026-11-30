@@ -123,6 +123,7 @@
           await api.tabs.executeScript(tab.id, {
             file: "content.js",
             allFrames: true,
+            matchAboutBlank: true,
           });
         } catch {
           /* restricted page or missing host permission */

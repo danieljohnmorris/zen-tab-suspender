@@ -116,6 +116,57 @@ test("matchesPattern handles hosts, subdomains and URL prefixes", () => {
     true
   );
   assert.equal(L.matchesPattern("https://example.com/", "https://*"), true);
+  assert.equal(
+    L.matchesPattern(
+      "https://evil.com/?x=.example.com/foo",
+      "https://*.example.com/*"
+    ),
+    false
+  );
+  assert.equal(
+    L.matchesPattern("https://evil.com/?x=.example.com/foo", "*.example.com/*"),
+    false
+  );
+  assert.equal(
+    L.matchesPattern("https://example.com:8080/path", ".example.com/path"),
+    true
+  );
+  assert.equal(
+    L.matchesPattern("https://example.com:8080/path", ".example.com:8080/path"),
+    true
+  );
+  assert.equal(
+    L.matchesPattern("https://example.com/path", ".example.com:8080/path"),
+    false
+  );
+  assert.equal(
+    L.matchesPattern("https://example.com:8080/", "example.com"),
+    true
+  );
+  assert.equal(
+    L.matchesPattern("https://example.com/", "example.com:8080"),
+    false
+  );
+  assert.equal(
+    L.matchesPattern("https://sub.example.com/path", "*.example.com/path"),
+    true
+  );
+  assert.equal(
+    L.matchesPattern("https://example.com/path", "*.example.com/path"),
+    true
+  );
+  assert.equal(
+    L.matchesPattern("https://evil.com/path", "*.example.com/path"),
+    false
+  );
+  assert.equal(
+    L.matchesPattern("https://example.com/watch?v=abc&t=1", "https://example.com/watch?v=*"),
+    true
+  );
+  assert.equal(
+    L.matchesPattern("https://example.com/watch", "https://example.com/watch?v=*"),
+    false
+  );
 });
 
 test("protectionReason names every protection", () => {

@@ -163,9 +163,12 @@ also exposes **Unload Tab** (`browser.tabs.unloadTabInContextMenu` is `true`).
 - Forms submitted through `form.submit()` without a `submit` event may remain
   protected until the page navigates.
 - Existing tabs are injected with the detector on startup and after an
-  install/update, so protections apply without reloading each tab.
+  install/update, including `about:blank` frames, so protections apply without
+  reloading each tab.
 - URL prefix patterns are matched case-insensitively, preserving the behavior
-  of saved exclusions.
+  of saved exclusions. Wildcard host patterns match the hostname only; a `*`
+  in the host does not consume the path or query string. Host/path patterns
+  accept an optional port and wildcard path segments.
 - Chrome's inactive-tab ring, per-tab memory usage, and performance alerts are
   browser-level features and are not replicated.
 

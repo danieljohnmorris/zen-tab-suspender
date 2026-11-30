@@ -253,7 +253,10 @@ test("injectIntoExistingTabs injects content.js into eligible tabs", async () =>
   await suspender.injectIntoExistingTabs();
 
   assert.deepEqual(calls, [
-    { id: 1, options: { file: "content.js", allFrames: true } },
+    {
+      id: 1,
+      options: { file: "content.js", allFrames: true, matchAboutBlank: true },
+    },
   ]);
 });
 
